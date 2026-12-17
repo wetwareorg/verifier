@@ -1,13 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "$#" -ne 3 ]]; then
+  printf 'usage: %s <worker_dir> <worker_name> <route_pattern>\n' "${0##*/}" >&2
+  exit 2
+fi
+
+worker_dir="$1"
+worker_name="$2"
+route_pattern="$3"
+
 : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
 
 api="https://api.cloudflare.com/client/v4"
 account_id="f1cf1e721345291c47b6c92dbd2a3762"
-worker_name="verifier-checks-paid"
-route_pattern="getwetware.xyz/checks/paid*"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "${script_dir}/.." && pwd)"
+worker_script="${repo_root}/${worker_dir}/worker.js"
+
+if [[ ! -f "$worker_script" ]]; then
+  printf 'worker module not found: %s\n' "$worker_script" >&2
+  exit 1
+fi
 
 request() {
   curl --fail-with-body --silent --show-error \
@@ -41,7 +55,7 @@ print(matches[0]["id"])
 upload="$(request \
   --request PUT \
   --form 'metadata={"main_module":"worker.js","compatibility_date":"2026-12-01"};type=application/json' \
-  --form "worker.js=@${script_dir}/worker.js;type=application/javascript+module" \
+  --form "worker.js=@${worker_script};type=application/javascript+module" \
   "${api}/accounts/${account_id}/workers/scripts/${worker_name}")"
 check_success "$upload"
 
