@@ -26,6 +26,7 @@ image = (
 
 app = modal.App("verifier-stage0")
 jobs = modal.Dict.from_name("verifier-stage0-jobs", create_if_missing=True)
+lemmas = modal.Dict.from_name("verifier-stage0-lemmas", create_if_missing=True)
 
 
 @app.function(
@@ -49,7 +50,7 @@ def serve() -> None:
     os.chdir("/root/app")
     from stage0.server import app_from_env, serve as serve_http
 
-    stage0_app = app_from_env(jobs)
+    stage0_app = app_from_env(jobs, lemmas)
     threading.Thread(
         target=serve_http,
         args=(8000, stage0_app),

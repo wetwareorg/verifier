@@ -49,8 +49,10 @@ def test_config(**overrides) -> dict:
         "max_wall_seconds": 30,
         "max_rss_mb": 1024,
         "currency": "usd",
-        "price_cents_per_delta_node": 7,
+        "price_cents_per_delta_node": 1,
         "min_charge_cents": 50,
+        "confirm_binding_cents": 50,
+        "below_stripe_minimum": "waive",
         "stripe_api_version": "2026-11-18.endive",
         "success_url": "https://example.invalid/complete",
     }
@@ -62,7 +64,10 @@ def paid_session(digest: str, amount: int, currency: str = "usd") -> dict:
     return {
         "payment_status": "paid",
         "status": "complete",
-        "metadata": {"request_digest": digest},
+        "metadata": {
+            "request_digest": digest,
+            "amount_cents": str(amount),
+        },
         "client_reference_id": digest,
         "amount_total": amount,
         "currency": currency,
@@ -91,6 +96,7 @@ class FakeStripe:
                 "metadata": {
                     "request_digest": digest,
                     "unmatched_delta_nodes": str(nodes),
+                    "amount_cents": str(amount),
                 },
                 "client_reference_id": digest,
                 "nodes": nodes,
@@ -136,9 +142,68 @@ class Stage0Tests(unittest.TestCase):
         self.assertEqual(stripe.create_calls, [])
         self.assertEqual(stripe.retrieve_calls, [])
 
+    def test_caller_cache_is_rejected_before_worker_or_stripe(self) -> None:
+        stripe = FakeStripe()
+        app = server.Stage0App({}, stripe, test_config())
+        body = request_body("verify_pharma_p1_p2_verified")
+        body["cache"] = {}
+        with mock.patch.object(server, "run_check") as run_check:
+            status, _, result = app.post_checks(verifier.canonical_json(body), {})
+        self.assertEqual(status, 422)
+        self.assertEqual(result["refusal_code"], "bad_envelope")
+        self.assertEqual(result["detail"], "stage0 supplies its own lemma cache")
+        run_check.assert_not_called()
+        self.assertEqual(stripe.create_calls, [])
+        self.assertEqual(stripe.retrieve_calls, [])
+        self.assertEqual(
+            server.request_digest(body),
+            server.request_digest(
+                {"mode": body["mode"], "request": body["request"]}
+            ),
+        )
+        unknown_mode = {"mode": "unknown", "cache": {}}
+        status, _, result = app.post_checks(
+            verifier.canonical_json(unknown_mode), {}
+        )
+        self.assertEqual(status, 422)
+        self.assertEqual(result["detail"], "stage0 supplies its own lemma cache")
+
+    def test_lemma_entries_recheck_with_verifier_key(self) -> None:
+        body = request_body("verify_diamond_deduplicates_delta")
+        entries = server.lemma_entries(body["request"])
+        self.assertEqual(len(entries), 2)
+        for cache_key, entry in entries.items():
+            self.assertEqual(
+                verifier.lemma_cache_key(
+                    entry["pinned_law_sha"],
+                    entry["toolchain"],
+                    entry,
+                    entry["dep_keys"],
+                ),
+                cache_key,
+            )
+
+    def test_invalid_dag_runs_with_empty_server_cache(self) -> None:
+        body = request_body("verify_cycle_in_dag_refused")
+        stripe = FakeStripe()
+        app = server.Stage0App({}, stripe, test_config(), {})
+        with mock.patch.object(
+            server,
+            "run_check",
+            side_effect=lambda worker_body, **_: worker.dispatch(worker_body),
+        ) as run_check:
+            status, _, result = app.post_checks(verifier.canonical_json(body), {})
+        self.assertEqual(status, 422)
+        self.assertEqual(result["refusal_code"], "cycle_in_dag")
+        self.assertEqual(run_check.call_args.args[0]["cache"], {})
+        self.assertEqual(stripe.create_calls, [])
+
     def test_refusal_vector_is_free_and_preserves_its_code(self) -> None:
         vector = VECTOR_BY_NAME["verify_hardware_view_drift_refused"]
-        app = server.Stage0App({}, stripe := FakeStripe(), test_config())
+        lemmas = {}
+        app = server.Stage0App(
+            {}, stripe := FakeStripe(), test_config(), lemmas
+        )
         status, _, result = app.post_checks(
             verifier.canonical_json(request_body(vector["name"])), {}
         )
@@ -146,17 +211,19 @@ class Stage0Tests(unittest.TestCase):
         self.assertEqual(result["refusal_code"], vector["expect"]["refusal_code"])
         self.assertEqual(stripe.create_calls, [])
         self.assertEqual(stripe.retrieve_calls, [])
+        self.assertEqual(lemmas, {})
 
     def test_quote_creates_a_bound_session_without_returning_a_verdict(self) -> None:
         body = request_body("verify_pharma_p1_p2_verified")
         result = direct_result(body)
         stripe = FakeStripe()
-        app = server.Stage0App({}, stripe, test_config())
+        lemmas = {}
+        app = server.Stage0App({}, stripe, test_config(), lemmas)
         with mock.patch.object(server, "run_check", return_value=result):
             status, _, quote = app.post_checks(verifier.canonical_json(body), {})
         digest = server.request_digest(body)
         nodes = result["unmatched_delta_nodes"]
-        amount = max(nodes * 7, 50)
+        amount = max(nodes, 50)
         self.assertEqual(status, 402)
         self.assertEqual(quote["request_digest"], digest)
         self.assertEqual(quote["unmatched_delta_nodes"], nodes)
@@ -169,8 +236,12 @@ class Stage0Tests(unittest.TestCase):
         self.assertNotIn("status", quote)
         self.assertEqual(len(stripe.create_calls), 1)
         self.assertEqual(stripe.create_calls[0]["metadata"]["request_digest"], digest)
+        self.assertEqual(
+            stripe.create_calls[0]["metadata"]["amount_cents"], str(amount)
+        )
         self.assertEqual(stripe.create_calls[0]["client_reference_id"], digest)
         self.assertEqual(stripe.create_calls[0]["amount"], amount)
+        self.assertEqual(lemmas, {})
 
     def test_null_pricing_fails_closed(self) -> None:
         body = request_body("verify_pharma_p1_p2_verified")
@@ -215,6 +286,7 @@ class Stage0Tests(unittest.TestCase):
         self.assertEqual(fields["client_reference_id"], ["a" * 64])
         self.assertEqual(fields["metadata[request_digest]"], ["a" * 64])
         self.assertEqual(fields["metadata[unmatched_delta_nodes]"], ["2"])
+        self.assertEqual(fields["metadata[amount_cents]"], ["50"])
         headers = {name.lower(): value for name, value in request.header_items()}
         self.assertEqual(headers["stripe-version"], "2026-11-18.endive")
         self.assertEqual(headers["idempotency-key"], "a" * 64)
@@ -227,15 +299,16 @@ class Stage0Tests(unittest.TestCase):
     def test_environment_configuration_fails_closed(self) -> None:
         with mock.patch.dict(server.os.environ, {}, clear=True):
             with self.assertRaises(RuntimeError):
-                server.app_from_env({})
+                server.app_from_env({}, {})
 
     def test_paid_refuted_result_is_stored_and_retrievable(self) -> None:
         body = request_body("verify_pharma_tie_refuted_billable")
         expected = direct_result(body)
         digest = server.request_digest(body)
-        amount = max(expected["unmatched_delta_nodes"] * 7, 50)
+        amount = max(expected["unmatched_delta_nodes"], 50)
         stripe = FakeStripe(paid_session(digest, amount))
-        app = server.Stage0App({}, stripe, test_config())
+        lemmas = {}
+        app = server.Stage0App({}, stripe, test_config(), lemmas)
         status, headers, response = app.post_checks(
             verifier.canonical_json(body),
             {"x-stripe-checkout-session": SESSION_ID},
@@ -246,12 +319,128 @@ class Stage0Tests(unittest.TestCase):
         self.assertEqual(check_status, 200)
         self.assertEqual(check["result"], expected)
         self.assertEqual(check["result"]["verdict"], "refuted")
+        self.assertEqual(lemmas, {})
+
+    def test_paid_verified_run_populates_cache_and_repeat_is_free(self) -> None:
+        body = request_body("verify_pharma_p1_p2_verified")
+        entries = server.lemma_entries(body["request"])
+        digest = server.request_digest(body)
+        store: dict = {}
+        lemmas: dict = {}
+        stripe = FakeStripe(paid_session(digest, 50))
+        app = server.Stage0App(store, stripe, test_config(), lemmas)
+
+        quote_status, _, quote = app.post_checks(verifier.canonical_json(body), {})
+        self.assertEqual(quote_status, 402)
+        self.assertEqual(quote["amount_cents"], 50)
+        self.assertEqual(lemmas, {})
+
+        retry_status, _, retry = app.post_checks(
+            verifier.canonical_json(body),
+            {"X-Stripe-Checkout-Session": SESSION_ID},
+        )
+        self.assertEqual(retry_status, 202)
+        self.assertEqual(store[f"job:{retry['job_id']}"]["result"]["verdict"], "verified")
+        self.assertEqual(lemmas, entries)
+
+        repeat_status, repeat_headers, repeat = app.post_checks(
+            verifier.canonical_json(body), {}
+        )
+        self.assertEqual(repeat_status, 202)
+        self.assertEqual(
+            repeat_headers["Location"], f"/checks/{repeat['job_id']}"
+        )
+        check_status, _, cached = app.get_check(repeat["job_id"])
+        self.assertEqual(check_status, 200)
+        self.assertGreater(cached["result"]["cache_hits"], 0)
+        self.assertEqual(cached["result"]["unmatched_delta_nodes"], 0)
+        self.assertEqual(len(stripe.create_calls), 1)
+
+    def test_cache_growth_after_quote_uses_session_metadata_amount(self) -> None:
+        body = request_body("verify_pharma_p1_p2_verified")
+        entries = server.lemma_entries(body["request"])
+        digest = server.request_digest(body)
+        store: dict = {}
+        lemmas: dict = {}
+        app = server.Stage0App(
+            store, FakeStripe(paid_session(digest, 50)), test_config(), lemmas
+        )
+
+        status, _, quote = app.post_checks(verifier.canonical_json(body), {})
+        self.assertEqual(status, 402)
+        self.assertEqual(quote["amount_cents"], 50)
+        lemmas.update(entries)
+        status, _, paid = app.post_checks(
+            verifier.canonical_json(body),
+            {"X-Stripe-Checkout-Session": SESSION_ID},
+        )
+        self.assertEqual(status, 202)
+        stored = store[f"job:{paid['job_id']}"]["result"]
+        self.assertGreater(stored["cache_hits"], 0)
+        self.assertEqual(stored["unmatched_delta_nodes"], 0)
+
+    def test_partial_hit_pricing_waives_floors_and_uses_raw_amount(self) -> None:
+        body = request_body("verify_diamond_deduplicates_delta")
+        entries = server.lemma_entries(body["request"])
+        one_key, one_entry = next(iter(entries.items()))
+
+        for policy, expected_status, expected_amount in (
+            ("waive", 202, 0),
+            ("floor", 402, 50),
+        ):
+            with self.subTest(policy=policy):
+                store: dict = {}
+                lemmas = {one_key: one_entry}
+                stripe = FakeStripe()
+                app = server.Stage0App(
+                    store,
+                    stripe,
+                    test_config(below_stripe_minimum=policy),
+                    lemmas,
+                )
+                status, _, response = app.post_checks(
+                    verifier.canonical_json(body), {}
+                )
+                self.assertEqual(status, expected_status)
+                if status == 402:
+                    self.assertEqual(response["amount_cents"], expected_amount)
+                    self.assertEqual(stripe.create_calls[0]["amount"], expected_amount)
+                else:
+                    check_status, _, check = app.get_check(response["job_id"])
+                    self.assertEqual(check_status, 200)
+                    self.assertEqual(check["result"]["cache_hits"], 2)
+                    self.assertEqual(check["result"]["unmatched_delta_nodes"], 1)
+                    self.assertEqual(stripe.create_calls, [])
+
+        app = server.Stage0App(
+            {},
+            stripe := FakeStripe(),
+            test_config(price_cents_per_delta_node=51),
+            {one_key: one_entry},
+        )
+        status, _, response = app.post_checks(verifier.canonical_json(body), {})
+        self.assertEqual(status, 402)
+        self.assertEqual(response["amount_cents"], 51)
+        self.assertEqual(stripe.create_calls[0]["amount"], 51)
+
+    def test_confirm_binding_has_flat_paid_quote(self) -> None:
+        body = request_body("confirm_binding_valid")
+        result = direct_result(body)
+        stripe = FakeStripe()
+        app = server.Stage0App({}, stripe, test_config())
+        with mock.patch.object(server, "run_check", return_value=result):
+            status, _, quote = app.post_checks(verifier.canonical_json(body), {})
+        self.assertEqual(status, 402)
+        self.assertEqual(quote["amount_cents"], 50)
+        self.assertEqual(quote["unmatched_delta_nodes"], 0)
+        self.assertEqual(stripe.create_calls[0]["amount"], 50)
+        self.assertNotIn("verdict", quote)
 
     def test_each_settlement_condition_is_checked(self) -> None:
         body = request_body("verify_pharma_p1_p2_verified")
         result = direct_result(body)
         digest = server.request_digest(body)
-        amount = max(result["unmatched_delta_nodes"] * 7, 50)
+        amount = max(result["unmatched_delta_nodes"], 50)
         cases = {
             "unpaid": lambda session: session.update(payment_status="unpaid"),
             "open": lambda session: session.update(status="open"),
@@ -262,6 +451,9 @@ class Stage0Tests(unittest.TestCase):
                 client_reference_id="wrong"
             ),
             "amount": lambda session: session.update(amount_total=amount + 1),
+            "metadata_amount": lambda session: session["metadata"].update(
+                amount_cents=str(amount - 1)
+            ),
             "currency": lambda session: session.update(currency="eur"),
         }
         for name, mutate in cases.items():
@@ -317,7 +509,7 @@ class Stage0Tests(unittest.TestCase):
         body = request_body("verify_pharma_p1_p2_verified")
         result = direct_result(body)
         digest = server.request_digest(body)
-        amount = max(result["unmatched_delta_nodes"] * 7, 50)
+        amount = max(result["unmatched_delta_nodes"], 50)
         stripe = FakeStripe(paid_session(digest, amount))
         store: dict = {}
         app = server.Stage0App(store, stripe, test_config())
@@ -341,22 +533,21 @@ class Stage0Tests(unittest.TestCase):
         self.assertEqual(conflict_status, 409)
         self.assertEqual(conflict["error"], "checkout_session_conflict")
 
-    def test_zero_node_and_binding_checks_are_free(self) -> None:
+    def test_fully_cached_verify_is_free(self) -> None:
+        body = request_body("verify_warm_cache_reuse_verified")
+        body.pop("cache")
+        entries = server.lemma_entries(body["request"])
         stripe = FakeStripe()
-        app = server.Stage0App({}, stripe, test_config())
-        for name in ("confirm_binding_valid", "verify_warm_cache_reuse_verified"):
-            with self.subTest(vector=name):
-                body = request_body(name)
-                status, headers, response = app.post_checks(
-                    verifier.canonical_json(body), {}
-                )
-                self.assertEqual(status, 202)
-                self.assertEqual(
-                    headers["Location"], f"/checks/{response['job_id']}"
-                )
-                stored_status, _, stored = app.get_check(response["job_id"])
-                self.assertEqual(stored_status, 200)
-                self.assertEqual(stored["result"], direct_result(body))
+        app = server.Stage0App({}, stripe, test_config(), entries)
+        status, headers, response = app.post_checks(
+            verifier.canonical_json(body), {}
+        )
+        self.assertEqual(status, 202)
+        self.assertEqual(headers["Location"], f"/checks/{response['job_id']}")
+        stored_status, _, stored = app.get_check(response["job_id"])
+        self.assertEqual(stored_status, 200)
+        self.assertGreater(stored["result"]["cache_hits"], 0)
+        self.assertEqual(stored["result"]["unmatched_delta_nodes"], 0)
         self.assertEqual(stripe.create_calls, [])
         self.assertEqual(stripe.retrieve_calls, [])
 
@@ -433,11 +624,18 @@ class Stage0Tests(unittest.TestCase):
                     with self.subTest(path=path.name, module=module):
                         self.assertIn(module.split(".")[0], allowed)
 
+    def test_paid_success_worker_validates_and_escapes_session_id(self) -> None:
+        worker = (ROOT / "stage0" / "paid" / "worker.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(r"/^cs_(test|live)_[A-Za-z0-9]+$/", worker)
+        self.assertIn("function escapeHtml", worker)
+
     def test_http_happy_path_and_unknown_route(self) -> None:
         body = request_body("gate_action_valid_spend_cap")
         result = direct_result(body)
         digest = server.request_digest(body)
-        amount = max(result["unmatched_delta_nodes"] * 7, 50)
+        amount = max(result["unmatched_delta_nodes"], 50)
         stripe = FakeStripe(paid_session(digest, amount))
         app = server.Stage0App({}, stripe, test_config())
         ready = threading.Event()

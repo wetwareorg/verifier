@@ -32,10 +32,41 @@ def load_config() -> dict[str, Any]:
 
 
 def request_digest(body: dict[str, Any]) -> str:
-    payload = {"mode": body.get("mode"), "request": body.get("request")}
-    if "cache" in body:
-        payload["cache"] = body["cache"]
-    return verifier.sha256_canonical(payload)
+    return verifier.sha256_canonical(
+        {"mode": body.get("mode"), "request": body.get("request")}
+    )
+
+
+def lemma_entries(request: Any) -> dict[str, dict[str, Any]]:
+    if not isinstance(request, dict):
+        return {}
+    try:
+        ordered, error = verifier._topo_sort(request.get("dag", []))
+        if error is not None or ordered is None:
+            return {}
+        pinned_law_sha = request.get("pinned_law_sha")
+        toolchain = request.get("toolchain", "leanprover/lean4:v4.35.0")
+        node_keys: dict[str, str] = {}
+        entries: dict[str, dict[str, Any]] = {}
+        for node in ordered:
+            dep_keys = [node_keys[dep_id] for dep_id in node.get("deps", [])]
+            cache_key = verifier.lemma_cache_key(
+                pinned_law_sha, toolchain, node, dep_keys
+            )
+            entry = {
+                "src_interface": node["src_interface"],
+                "dst_interface": node["dst_interface"],
+                "body": node["body"],
+                "pinned_law_sha": pinned_law_sha,
+                "toolchain": toolchain,
+                "dep_keys": dep_keys,
+                "verdict": "verified",
+            }
+            entries[cache_key] = entry
+            node_keys[node["id"]] = cache_key
+        return entries
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return {}
 
 
 def _set_resource_limits(rss_mb: int, wall_seconds: float) -> None:
@@ -134,6 +165,7 @@ class StripeClient:
             "client_reference_id": request_digest_value,
             "metadata[request_digest]": request_digest_value,
             "metadata[unmatched_delta_nodes]": str(nodes),
+            "metadata[amount_cents]": str(amount_cents),
         }
         payload = self._request(
             "/checkout/sessions",
@@ -153,25 +185,64 @@ class StripeClient:
 
 
 class Stage0App:
-    def __init__(self, store: Any, stripe: Any, config: dict[str, Any]):
+    def __init__(
+        self,
+        store: Any,
+        stripe: Any,
+        config: dict[str, Any],
+        lemmas: Any | None = None,
+    ):
         self.store = store
         self.stripe = stripe
         self.config = config
+        self.lemmas = lemmas if lemmas is not None else {}
 
     def _run_check(self, body: dict[str, Any]) -> dict[str, Any]:
+        worker_body = {"mode": body.get("mode"), "request": body.get("request")}
+        if body.get("mode") == "verify_artifact":
+            entries = lemma_entries(body.get("request"))
+            worker_body["cache"] = {
+                key: self.lemmas[key] for key in entries if key in self.lemmas
+            }
         return run_check(
-            body,
+            worker_body,
             wall_seconds=self.config["max_wall_seconds"],
             rss_mb=self.config["max_rss_mb"],
         )
 
-    def amount_cents(self, nodes: int) -> int:
+    def quote_cents(self, result: dict[str, Any], mode: str) -> int:
+        if mode == "confirm_binding" and result.get("status") == "bound":
+            return self.config["confirm_binding_cents"]
+        nodes = result.get("unmatched_delta_nodes", 0)
+        hits = result.get("cache_hits", 0)
         if nodes == 0:
             return 0
         price = self.config.get("price_cents_per_delta_node")
         if price is None:
             raise ValueError("pricing is not configured")
-        return max(nodes * price, self.config["min_charge_cents"])
+        minimum = self.config["min_charge_cents"]
+        raw = nodes * price
+        if hits == 0:
+            return max(raw, minimum)
+        if raw >= minimum:
+            return raw
+        policy = self.config["below_stripe_minimum"]
+        if policy == "waive":
+            return 0
+        if policy == "floor":
+            return minimum
+        raise ValueError("below_stripe_minimum must be waive or floor")
+
+    def _store_verified_lemmas(
+        self, body: dict[str, Any], result: dict[str, Any]
+    ) -> None:
+        if (
+            body.get("mode") == "verify_artifact"
+            and result.get("status") == "verdict"
+            and result.get("verdict") == "verified"
+        ):
+            for key, entry in lemma_entries(body.get("request")).items():
+                self.lemmas[key] = entry
 
     def _response(
         self,
@@ -204,37 +275,23 @@ class Stage0App:
             return self._response(
                 422, verifier._refusal("bad_envelope", "request body must be valid JSON")
             )
-        if (
-            not isinstance(body, dict)
-            or not isinstance(body.get("mode"), str)
-            or body["mode"] not in MODES
-        ):
+        if not isinstance(body, dict):
+            return self._response(
+                422, verifier._refusal("bad_envelope", "request body must have a supported mode")
+            )
+        if "cache" in body:
+            return self._response(
+                422,
+                verifier._refusal(
+                    "bad_envelope", "stage0 supplies its own lemma cache"
+                ),
+            )
+        if not isinstance(body.get("mode"), str) or body["mode"] not in MODES:
             return self._response(
                 422, verifier._refusal("bad_envelope", "request body must have a supported mode")
             )
 
-        result = self._run_check(body)
-        if result.get("status") == "refusal":
-            return self._response(422, result)
-        nodes = result.get("unmatched_delta_nodes", 0)
-        if not isinstance(nodes, int) or isinstance(nodes, bool) or nodes < 0:
-            return self._response(
-                422, verifier._refusal("resource_limit", "worker returned an invalid node count")
-            )
         digest = request_digest(body)
-        if nodes == 0:
-            job_id = verifier.sha256_canonical(
-                {"request_digest": digest, "settlement": "free"}
-            )
-            self.store[f"job:{job_id}"] = {"request_digest": digest, "result": result}
-            return self._response(
-                202, {"job_id": job_id}, {"Location": f"/checks/{job_id}"}
-            )
-
-        price = self.config.get("price_cents_per_delta_node")
-        if price is None:
-            return self._response(503, {"error": "pricing_not_configured"})
-        amount = self.amount_cents(nodes)
         header_value = next(
             (
                 value
@@ -244,70 +301,98 @@ class Stage0App:
             None,
         )
         currency = self.config["currency"]
-        if not header_value:
-            try:
-                session_id, checkout_url = self.stripe.create_session(
-                    digest,
-                    nodes,
-                    amount,
-                    currency,
-                    self.config["success_url"],
+        if header_value:
+            session_id = str(header_value)
+            if not SESSION_ID.fullmatch(session_id):
+                return self._response(
+                    402,
+                    {"error": "settlement_not_accepted", "reason": "bad_session_id"},
                 )
+            try:
+                session = self.stripe.retrieve_session(session_id)
             except Exception:
                 return self._response(502, {"error": "stripe_unavailable"})
+
+            session_key = f"session:{session_id}"
+            existing = self._accepted_job(session_key, digest)
+            if existing is not None and existing[0] == 409:
+                return existing
+            reason = self._settlement_reason(
+                session, digest, currency, self.config["min_charge_cents"]
+            )
+            if reason is not None:
+                return self._response(
+                    402, {"error": "settlement_not_accepted", "reason": reason}
+                )
+            if existing is not None:
+                return existing
+
+            result = self._run_check(body)
+            job_id = verifier.sha256_canonical(
+                {"request_digest": digest, "checkout_session_id": session_id}
+            )
+            self.store[f"job:{job_id}"] = {
+                "request_digest": digest,
+                "checkout_session_id": session_id,
+                "result": result,
+            }
+            self.store[session_key] = job_id
+            self._store_verified_lemmas(body, result)
             return self._response(
-                402,
-                {
-                    "request_digest": digest,
-                    "unmatched_delta_nodes": nodes,
-                    "amount_cents": amount,
-                    "currency": currency,
-                    "checkout_session_id": session_id,
-                    "checkout_url": checkout_url,
-                },
+                202, {"job_id": job_id}, {"Location": f"/checks/{job_id}"}
             )
 
-        session_id = str(header_value)
-        if not SESSION_ID.fullmatch(session_id):
+        result = self._run_check(body)
+        if result.get("status") == "refusal":
+            return self._response(422, result)
+        nodes = result.get("unmatched_delta_nodes", 0)
+        if not isinstance(nodes, int) or isinstance(nodes, bool) or nodes < 0:
             return self._response(
-                402,
-                {"error": "settlement_not_accepted", "reason": "bad_session_id"},
+                422,
+                verifier._refusal(
+                    "resource_limit", "worker returned an invalid node count"
+                ),
             )
         try:
-            session = self.stripe.retrieve_session(session_id)
+            amount = self.quote_cents(result, body["mode"])
+        except ValueError:
+            return self._response(503, {"error": "pricing_not_configured"})
+
+        if amount == 0:
+            job_id = verifier.sha256_canonical(
+                {"request_digest": digest, "settlement": "free"}
+            )
+            self.store[f"job:{job_id}"] = {"request_digest": digest, "result": result}
+            self._store_verified_lemmas(body, result)
+            return self._response(
+                202, {"job_id": job_id}, {"Location": f"/checks/{job_id}"}
+            )
+
+        try:
+            session_id, checkout_url = self.stripe.create_session(
+                digest,
+                nodes,
+                amount,
+                currency,
+                self.config["success_url"],
+            )
         except Exception:
             return self._response(502, {"error": "stripe_unavailable"})
-
-        session_key = f"session:{session_id}"
-        existing = self._accepted_job(session_key, digest)
-        if existing is not None and existing[0] == 409:
-            return existing
-        reason = self._settlement_reason(session, digest, amount, currency)
-        if reason is not None:
-            return self._response(
-                402, {"error": "settlement_not_accepted", "reason": reason}
-            )
-        if existing is not None:
-            return existing
-
-        job_id = verifier.sha256_canonical(
-            {"request_digest": digest, "checkout_session_id": session_id}
-        )
-        result = self._run_check(body)
-        job_key = f"job:{job_id}"
-        self.store[job_key] = {
-            "request_digest": digest,
-            "checkout_session_id": session_id,
-            "result": result,
-        }
-        self.store[session_key] = job_id
         return self._response(
-            202, {"job_id": job_id}, {"Location": f"/checks/{job_id}"}
+            402,
+            {
+                "request_digest": digest,
+                "unmatched_delta_nodes": nodes,
+                "amount_cents": amount,
+                "currency": currency,
+                "checkout_session_id": session_id,
+                "checkout_url": checkout_url,
+            },
         )
 
     @staticmethod
     def _settlement_reason(
-        session: Any, digest: str, amount: int, currency: str
+        session: Any, digest: str, currency: str, minimum: int
     ) -> str | None:
         if not isinstance(session, Mapping):
             return "invalid_session"
@@ -320,7 +405,20 @@ class Stage0App:
             return "request_digest"
         if session.get("client_reference_id") != digest:
             return "client_reference_id"
-        if session.get("amount_total") != amount:
+        amount_text = metadata.get("amount_cents")
+        if not isinstance(amount_text, str) or not re.fullmatch(r"[0-9]+", amount_text):
+            return "amount_cents"
+        try:
+            amount = int(amount_text)
+        except ValueError:
+            return "amount_cents"
+        amount_total = session.get("amount_total")
+        if (
+            not isinstance(amount_total, int)
+            or isinstance(amount_total, bool)
+            or amount_total != amount
+            or amount_total < minimum
+        ):
             return "amount_total"
         if session.get("currency") != currency:
             return "currency"
@@ -343,7 +441,7 @@ class Stage0App:
         )
 
 
-def app_from_env(store: Any) -> Stage0App:
+def app_from_env(store: Any, lemmas: Any) -> Stage0App:
     secret_key = os.environ.get("STRIPE_SECRET_KEY")
     success_url = os.environ.get("STAGE0_SUCCESS_URL")
     if not secret_key or not success_url:
@@ -351,7 +449,7 @@ def app_from_env(store: Any) -> Stage0App:
     config = load_config()
     config["success_url"] = success_url
     stripe = StripeClient(secret_key, config["stripe_api_version"])
-    return Stage0App(store, stripe, config)
+    return Stage0App(store, stripe, config, lemmas)
 
 
 def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
