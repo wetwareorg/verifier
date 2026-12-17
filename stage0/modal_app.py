@@ -22,14 +22,9 @@ image = (
     .add_local_dir(ROOT / "stage0", "/root/app/stage0")
     .add_local_file(ROOT / "verifier.json", "/root/app/verifier.json")
 )
-class ModalWebApp(modal.App):
-    def function(self, *, retries=None, **kwargs):
-        if retries == 0:
-            retries = None
-        return super().function(retries=retries, **kwargs)
 
 
-app = ModalWebApp("verifier-stage0")
+app = modal.App("verifier-stage0")
 jobs = modal.Dict.from_name("verifier-stage0-jobs", create_if_missing=True)
 
 
@@ -38,7 +33,6 @@ jobs = modal.Dict.from_name("verifier-stage0-jobs", create_if_missing=True)
     cpu=1.0,
     memory=CFG["max_rss_mb"] + 512,
     timeout=120,
-    retries=0,
     min_containers=0,
     max_containers=CFG["max_containers"],
     scaledown_window=60,

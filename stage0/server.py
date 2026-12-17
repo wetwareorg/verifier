@@ -380,7 +380,7 @@ def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(payload)
 
         def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
-            self._send_json(404, {}, {"error": "not_found"})
+            self._send_json(code, {}, {"error": "http_error"})
 
         def do_POST(self) -> None:
             if self.path != "/checks":

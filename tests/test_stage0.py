@@ -394,8 +394,8 @@ class Stage0Tests(unittest.TestCase):
         )
         keywords = {keyword.arg: keyword.value for keyword in function_decorator.keywords}
         self.assertEqual(ast.literal_eval(keywords["cpu"]), 1.0)
-        self.assertEqual(ast.literal_eval(keywords["retries"]), 0)
         self.assertEqual(ast.literal_eval(keywords["min_containers"]), 0)
+        self.assertNotIn("retries", keywords)
         self.assertNotIn("gpu", keywords)
 
         modal_imports = []
