@@ -4,6 +4,7 @@ import Verifier.Sha256
 import Verifier.Interface
 import Verifier.Cache
 import Verifier.Morphism
+import Verifier.Membrane
 
 namespace Verifier.Audit
 
@@ -104,7 +105,7 @@ def gateAction (request : Value) : Result := Id.run do
     | none => return refusal "bad_envelope" "field 'policy' must be list[str]"
   if (requested ++ granted ++ policy).any (fun cap => cap.startsWith "!" || cap.startsWith "deny:") then
     return refusal "forbidden_deny_rule" "negated capability forbidden"
-  let effective := sortedUnique (granted.filter fun cap => cap ∈ policy)
+  let effective := Verifier.Membrane.attenuate granted policy
   if !requested.all (fun cap => cap ∈ effective) then
     return refusal "grant_escalation" "requested capabilities outside attenuated grant"
   let bounds :=
@@ -257,8 +258,6 @@ def verifyArtifact (request : Value) (cache : Option Value) : Result := Id.run d
     | .error code => return refusal code "invalid or cyclic DAG"
   let cacheStore := cache.getD (obj [])
   let mut nodeKeys : List (String × String) := []
-  let mut hits := 0
-  let mut delta : List (String × Value) := []
   for node in ordered do
     let some id := nodeId node | return refusal "bad_envelope" "node id must be a string"
     for required in ["src_interface", "dst_interface", "body"] do
@@ -267,23 +266,28 @@ def verifyArtifact (request : Value) (cache : Option Value) : Result := Id.run d
     let deps := (validDeps node).getD []
     for dependencyId in deps do
       let dependency := (nodeWithId ordered dependencyId).getD .null
-      if canonical (getD dependency "dst_interface" .null)
-          != canonical (getD node "src_interface" .null) then
+      if !Morphism.interfaceCompatible
+          (getD dependency "dst_interface" .null)
+          (getD node "src_interface" .null) then
         return refusal "interface_mismatch" s!"node {id} source interface does not match dependency"
     let depKeys := deps.map fun dep =>
       (nodeKeys.find? fun pair => pair.1 == dep).map Prod.snd |>.getD ""
     let key := Cache.lemmaCacheKey law toolchain node depKeys
     nodeKeys := nodeKeys ++ [(id, key)]
-    let cacheEntry := get? cacheStore key
-    match cacheEntry with
+    match get? cacheStore key with
     | some entry =>
         if (object? entry).isNone then return refusal "tampered_cache" s!"cache entry {key} malformed"
         if !Cache.cacheEntryAccepted key entry then
           return refusal "tampered_cache" s!"cache entry {key} failed integrity audit"
-        hits := hits + 1
-    | none =>
-        if !(delta.any fun existing => existing.1 == key) then
-          delta := delta ++ [(key, node)]
+    | none => pure ()
+  let keys := nodeKeys.map Prod.snd
+  let available := keys.filter fun key => (get? cacheStore key).isSome
+  let hits := (Cache.cacheHits keys available).length
+  let deltaKeys := Cache.unmatchedDelta keys available
+  let delta := deltaKeys.filterMap fun key =>
+    match nodeKeys.find? fun pair => pair.2 == key with
+    | none => none
+    | some (id, _) => (nodeWithId ordered id).map fun node => (key, node)
   for (key, node) in delta do
     let constraints :=
       match get? node "constraints" with
@@ -295,22 +299,21 @@ def verifyArtifact (request : Value) (cache : Option Value) : Result := Id.run d
     | .bad detail => return refusal "bad_envelope" detail
     | .unchecked detail => return refusal "unchecked_nonlinear" detail
     | .refuted detail =>
-        let deltaKeys := delta.map Prod.fst
         let receipt := makeReceipt root law "refuted" deltaKeys
         let receiptDigest := (getString receipt "receipt_digest").getD ""
         return .verdict "refuted" [
           ("cache_hits", int hits),
-          ("unmatched_delta_nodes", int delta.length),
+          ("unmatched_delta_nodes", int deltaKeys.length),
           ("receipt", receipt),
           ("binding_digest", str (bindingDigest root law receiptDigest)),
           ("counterexample_node", getD node "id" .null)
         ] detail
     | .pass => pure ()
-  let receipt := makeReceipt root law "verified" (delta.map Prod.fst)
+  let receipt := makeReceipt root law "verified" deltaKeys
   let receiptDigest := (getString receipt "receipt_digest").getD ""
   return .verdict "verified" [
     ("cache_hits", int hits),
-    ("unmatched_delta_nodes", int delta.length),
+    ("unmatched_delta_nodes", int deltaKeys.length),
     ("receipt", receipt),
     ("binding_digest", str (bindingDigest root law receiptDigest))
   ] "all unmatched delta nodes verified under pinned laws"

@@ -14,9 +14,12 @@
 | `Verifier.Cache.cache_substitution_soundness` | V8 |
 | `Verifier.Cache.unmatched_delta_complete`, `unmatched_delta_nodup`, `unmatched_delta_subset_keys` | V9 |
 | `Verifier.Audit.confirmBinding` | V10 |
-| `Verifier.Audit.refusal_is_not_billable`, `billable_iff_verdict` | V11 |
+| `Verifier.Audit.refusal_is_not_billable`, `billable_iff_verdict` | §2 billing |
+| `Verifier.Audit.gateAction`, `verifyArtifact` (`self_verdict`, `hardware_actuation_forbidden` checks) | V11 |
 | `scripts/lint_ownership.py` | V12 |
 | `Verifier.Morphism.passing_check_preserves_each_interface` | V13 |
+
+`verifyArtifact` computes cache hits and unmatched deltas with `Cache.cacheHits` and `Cache.unmatchedDelta`, checks interfaces with `Morphism.interfaceCompatible`, and `gateAction` derives grants with `Membrane.attenuate`.
 
 The public declarations above are checked with Lean's `#print axioms` in `Verifier.lean`. Their proof dependencies are standard Lean axioms only (`propext`, `Classical.choice`, and `Quot.sound` where required); there are no `sorry`, `axiom`, or `native_decide` declarations.
 
