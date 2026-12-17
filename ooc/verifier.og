@@ -1,0 +1,169 @@
+::meta
+title: verifier route and file index
+version: 1
+updated: 2026-12-17
+domain: verifier|formal-consistency|proof-cache|manufacturability|horizontal-cpu
+scope: all
+governs: docs/follow-agent-contract.md
+checksum: sha256:0c6479591dcc24aa1635e5eaee165bb9a2e56ea2e804ddcdf2976c850a622c52
+::end
+
+::schema
+node-types: [stage, skill, system, meta]
+edge-types: [requires, precedes, refuses]
+scope-levels: [all, formalizer, verifier, consumer, probe]
+::end
+
+::index
+# id | type | scope | conf | keywords
+banner | meta | all | 1.00 | formal-consistency, realizability, never-physical-truth, never-underwriting
+contract | stage | all | 1.00 | universal-primitive, multi-view-root, cache-delta, grant-lattice, V1-V12, refusal-codes
+pins | stage | all | 1.00 | catalog, web, popper, procedure, water, pharma, formalgen, modal
+gate | skill | verifier | 1.00 | pre-commit, allow-only-lattice, no-escalation, forbidden-deny-rule, linear-bounds
+verify | skill | verifier | 1.00 | ideation-falsification, paid-refuted, view-drift, dag-replay, self-verdict
+cache | skill | verifier | 1.00 | sha256-cache-key, formalgen-reuse, diamond-dedupe, tampered-cache
+bind | skill | consumer | 1.00 | held-artifact-digest, verdict-receipt, binding-digest, handoff
+modal402 | system | verifier | 1.00 | stage0, metered-cpu, outer-http-402, zero-idle-capex, revenue-gate
+reuse | system | verifier | 1.00 | private-delta, sla-binding, curated-registries, constructor-non-billable
+consumers | system | consumer | 1.00 | whole-economy, eight-sectors, thin-external-adapters, underwriting-input
+probes | system | probe | 1.00 | robots, rockets, reactors, one-way-membrane, separate-pnl, stage2-ringfenced
+::end
+
+::node [id=banner type=meta confidence=1.00 scope=all updated=2026-12-17]
+::dense
+formal-consistency|multi-view-coherence|realizability|never-physical-truth|never-underwriting
+::end
+::warning
+Read DISCLAIMER before any node.
+::end
+::edges
+->[:precedes] contract
+::end
+::end
+
+::node [id=contract type=stage confidence=1.00 scope=all updated=2026-12-17]
+::dense
+root-R|coherence|realizable|grant-lattice|cache-delta|verified|refuted|refusal-codes|V1-V12
+::end
+::full
+Normative governing contract for the horizontal whole-economy CPU verification kernel.
+::end
+::edges
+->[:requires] docs/follow-agent-contract.md
+->[:requires] verifier.json
+->[:precedes] pins
+->[:precedes] gate
+->[:precedes] verify
+->[:precedes] cache
+->[:precedes] bind
+->[:refuses] bad_envelope
+->[:refuses] unpinned_law
+->[:refuses] view_drift
+->[:refuses] self_verdict
+->[:refuses] hardware_actuation_forbidden
+::end
+::end
+
+::node [id=pins type=stage confidence=1.00 scope=all updated=2026-12-17]
+::dense
+catalog@124a64dc|web@e1c771e3|popper@80cb8fda|procedure@aee35251|water@941f7632|pharma@1ee87832|formalgen@2611.41809v1
+::end
+::edges
+->[:requires] docs/pin-sources.md
+->[:precedes] cache
+->[:precedes] reuse
+->[:precedes] probes
+::end
+::end
+
+::node [id=gate type=skill confidence=1.00 scope=verifier updated=2026-12-17]
+::dense
+pre-commit|allow-only-lattice|meet-attenuation|linear-bounds|no-actuation
+::end
+::edges
+->[:requires] skills/gate-action.md
+->[:precedes] verify
+->[:precedes] modal402
+->[:refuses] grant_escalation
+->[:refuses] forbidden_deny_rule
+->[:refuses] unchecked_nonlinear
+->[:refuses] hardware_actuation_forbidden
+::end
+::end
+
+::node [id=verify type=skill confidence=1.00 scope=verifier updated=2026-12-17]
+::dense
+multi-view-coherence|ideation-falsification|paid-refuted|unmatched-delta
+::end
+::edges
+->[:requires] skills/verify-artifact.md
+->[:precedes] cache
+->[:precedes] bind
+->[:precedes] modal402
+->[:refuses] view_drift
+->[:refuses] cycle_in_dag
+->[:refuses] tampered_cache
+->[:refuses] self_verdict
+::end
+::end
+
+::node [id=cache type=skill confidence=1.00 scope=verifier updated=2026-12-17]
+::dense
+sha256-cache-key|formalgen-reuse|diamond-dedupe|tamper-audit
+::end
+::edges
+->[:requires] skills/cache-lemma.md
+->[:precedes] reuse
+->[:refuses] tampered_cache
+->[:refuses] cycle_in_dag
+::end
+::end
+
+::node [id=bind type=skill confidence=1.00 scope=consumer updated=2026-12-17]
+::dense
+held-artifact-digest|pinned-law-sha|receipt-digest|binding-digest
+::end
+::edges
+->[:requires] skills/confirm-binding.md
+->[:precedes] consumers
+->[:refuses] bad_digest
+::end
+::end
+
+::node [id=modal402 type=system confidence=1.00 scope=verifier updated=2026-12-17]
+::dense
+stage0|modal-metered-cpu|outer-http-402|zero-idle-capex|revenue-gate
+::end
+::edges
+->[:requires] systems/stage0-modal-402.md
+->[:precedes] reuse
+->[:precedes] consumers
+::end
+::end
+
+::node [id=reuse type=system confidence=1.00 scope=verifier updated=2026-12-17]
+::dense
+formalgen-amortization|private-delta|sla-binding|curated-registries|no-public-byte-resale
+::end
+::edges
+->[:requires] systems/constructor-reuse.md
+::end
+::end
+
+::node [id=consumers type=system confidence=1.00 scope=consumer updated=2026-12-17]
+::dense
+whole-economy|eight-sectors|thin-external-adapters|underwriting-input-not-policy
+::end
+::edges
+->[:requires] systems/consumer-underwriting.md
+::end
+::end
+
+::node [id=probes type=system confidence=1.00 scope=probe updated=2026-12-17]
+::dense
+robots|rockets|reactors|quantized-bounds|one-way-membrane|separate-pnl|stage2-ringfenced
+::end
+::edges
+->[:requires] systems/probe-boundary.md
+::end
+::end

@@ -1,0 +1,58 @@
+{
+  "schema_version": "verifier/1",
+  "spec_id": "wetwareorg/verifier",
+  "normative_contract": "docs/follow-agent-contract.md",
+  "hash_algorithm": "sha256",
+  "lean_toolchain_target": "leanprover/lean4:v4.35.0",
+  "domain_predicate_fragment": "linear_int_rat_bounds",
+  "nonlinear_policy": "flag_unchecked_never_discharge",
+  "service_modes": [
+    "gate_action",
+    "verify_artifact",
+    "confirm_binding"
+  ],
+  "verdicts": [
+    "verified",
+    "refuted"
+  ],
+  "refusal_codes": [
+    "bad_envelope",
+    "unpinned_law",
+    "bad_digest",
+    "view_drift",
+    "grant_escalation",
+    "forbidden_deny_rule",
+    "unchecked_nonlinear",
+    "tampered_cache",
+    "cycle_in_dag",
+    "resource_limit",
+    "self_verdict",
+    "hardware_actuation_forbidden"
+  ],
+  "billing": {
+    "unit": "unmatched_delta_nodes",
+    "billable_verdicts": [
+      "verified",
+      "refuted"
+    ],
+    "billable_refusals": false,
+    "public_cache_resale": false
+  },
+  "stage0": {
+    "compute_provider": "modal_metered_cpu",
+    "idle_hardware_capex_usd": 0,
+    "outer_http_status": 402,
+    "max_wall_seconds": 30,
+    "max_rss_mb": 1024,
+    "revenue_gate_repeat_paid_checks": 1000,
+    "revenue_gate_repeat_buyers": 10
+  },
+  "pins": {
+    "wetwareorg/catalog": "124a64dc87cfae5f19cd1d65e3174c973f47f6a0",
+    "wetwareorg/web": "e1c771e387420644857558e83b766dde3ee8efa5",
+    "wetwareorg/popper": "80cb8fda5a57850826ed5855da06ff75c780ae91",
+    "wetwareorg/procedure": "aee35251e7f57f11499b7dd2f310667a4ff52ac6",
+    "wetwareorg/water": "941f7632357316992565c8d459a8d9f57846d53c129933c6d91033a1cfa21d50",
+    "wetwarehq/pharma": "1ee878322ee0fa11868e43ee7137478084eac916"
+  }
+}

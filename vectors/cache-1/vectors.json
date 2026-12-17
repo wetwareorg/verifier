@@ -1,0 +1,549 @@
+[
+  {
+    "name": "gate_action_valid_spend_cap",
+    "mode": "gate_action",
+    "request": {
+      "requested": [
+        "checkout:merchant"
+      ],
+      "granted": [
+        "checkout:merchant",
+        "read:ledger"
+      ],
+      "policy": [
+        "checkout:merchant"
+      ],
+      "bounds": [
+        {
+          "kind": "interval",
+          "name": "per_purchase_usd",
+          "value": "45",
+          "lo": "0",
+          "hi": "100"
+        }
+      ]
+    },
+    "expect": {
+      "status": "verdict",
+      "verdict": "verified",
+      "billable": true
+    }
+  },
+  {
+    "name": "gate_action_spend_cap_refuted_billable",
+    "mode": "gate_action",
+    "request": {
+      "requested": [
+        "checkout:merchant"
+      ],
+      "granted": [
+        "checkout:merchant"
+      ],
+      "policy": [
+        "checkout:merchant"
+      ],
+      "bounds": [
+        {
+          "kind": "interval",
+          "name": "per_purchase_usd",
+          "value": "150",
+          "lo": "0",
+          "hi": "100"
+        }
+      ]
+    },
+    "expect": {
+      "status": "verdict",
+      "verdict": "refuted",
+      "billable": true
+    }
+  },
+  {
+    "name": "gate_action_grant_escalation_refused",
+    "mode": "gate_action",
+    "request": {
+      "requested": [
+        "wire:bank"
+      ],
+      "granted": [
+        "checkout:merchant"
+      ],
+      "policy": [
+        "checkout:merchant",
+        "wire:bank"
+      ]
+    },
+    "expect": {
+      "status": "refusal",
+      "refusal_code": "grant_escalation",
+      "billable": false
+    }
+  },
+  {
+    "name": "gate_action_forbidden_deny_rule",
+    "mode": "gate_action",
+    "request": {
+      "requested": [
+        "read:ledger"
+      ],
+      "granted": [
+        "read:ledger"
+      ],
+      "policy": [
+        "read:ledger"
+      ],
+      "deny": [
+        "wire:bank"
+      ]
+    },
+    "expect": {
+      "status": "refusal",
+      "refusal_code": "forbidden_deny_rule",
+      "billable": false
+    }
+  },
+  {
+    "name": "gate_action_hardware_actuation_forbidden",
+    "mode": "gate_action",
+    "request": {
+      "requested": [
+        "emit:pro_spec"
+      ],
+      "granted": [
+        "emit:pro_spec"
+      ],
+      "policy": [
+        "emit:pro_spec"
+      ],
+      "actuates_hardware": true
+    },
+    "expect": {
+      "status": "refusal",
+      "refusal_code": "hardware_actuation_forbidden",
+      "billable": false
+    }
+  },
+  {
+    "name": "verify_pharma_p1_p2_verified",
+    "mode": "verify_artifact",
+    "request": {
+      "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+      "artifact_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+      "views": [
+        {
+          "name": "panel.csv",
+          "payload": {
+            "ALDH1A1": "0.259",
+            "GBA1": "0.170",
+            "FEN1": "0.132"
+          },
+          "declared_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+          "content_digest": "b33421532653bf7970c9918f2f66713af7a1c995d453c39db2e5299c67df7ac8"
+        },
+        {
+          "name": "SPEC.md",
+          "payload": {
+            "accession": "P39748",
+            "mem": "0.055"
+          },
+          "declared_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+          "content_digest": "3f7fb79aceeaab062de4549f8c7e6542bbe1999a16408ffe133c0e5f7f4c39aa"
+        }
+      ],
+      "dag": [
+        {
+          "id": "N1",
+          "src_interface": "panel",
+          "dst_interface": "ranked_targets",
+          "body": {
+            "rule": "pharma_p1_p2"
+          },
+          "deps": [],
+          "constraints": [
+            {
+              "kind": "strict_margin",
+              "name": "P1_ALDH1_vs_GBA1",
+              "lhs": "0.259",
+              "rhs": "0.170",
+              "eps": "0.0005",
+              "min_margin": "0"
+            },
+            {
+              "kind": "strict_margin",
+              "name": "P2_FEN1_vs_mem",
+              "lhs": "0.132",
+              "rhs": "0.055",
+              "eps": "0.0005",
+              "min_margin": "0"
+            }
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "status": "verdict",
+      "verdict": "verified",
+      "billable": true,
+      "unmatched_delta_nodes": 1
+    }
+  },
+  {
+    "name": "verify_pharma_tie_refuted_billable",
+    "mode": "verify_artifact",
+    "request": {
+      "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+      "artifact_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+      "views": [
+        {
+          "name": "panel.csv",
+          "payload": {
+            "ALDH1A1": "0.259",
+            "GBA1": "0.170",
+            "FEN1": "0.132"
+          },
+          "declared_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+          "content_digest": "b33421532653bf7970c9918f2f66713af7a1c995d453c39db2e5299c67df7ac8"
+        },
+        {
+          "name": "SPEC.md",
+          "payload": {
+            "accession": "P39748",
+            "mem": "0.055"
+          },
+          "declared_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+          "content_digest": "3f7fb79aceeaab062de4549f8c7e6542bbe1999a16408ffe133c0e5f7f4c39aa"
+        }
+      ],
+      "dag": [
+        {
+          "id": "N_BAD",
+          "src_interface": "panel",
+          "dst_interface": "ranked_targets",
+          "body": {
+            "rule": "pharma_tie_boundary"
+          },
+          "deps": [],
+          "constraints": [
+            {
+              "kind": "strict_margin",
+              "name": "P1_tie",
+              "lhs": "0.1704",
+              "rhs": "0.1700",
+              "eps": "0.0005",
+              "min_margin": "0"
+            }
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "status": "verdict",
+      "verdict": "refuted",
+      "billable": true,
+      "counterexample_node": "N_BAD"
+    }
+  },
+  {
+    "name": "verify_hardware_view_drift_refused",
+    "mode": "verify_artifact",
+    "request": {
+      "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+      "artifact_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+      "views": [
+        {
+          "name": "cad",
+          "payload": {
+            "enclosure_mm": 42
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "0a111445fd60f1539972a7914dc9953a504ea7c8eaaf50998f3a01fdbc97c0e5"
+        },
+        {
+          "name": "pcb",
+          "payload": {
+            "layers": 4,
+            "connector": "USB-C"
+          },
+          "declared_root": "0000000000000000000000000000000000000000000000000000000000000000",
+          "content_digest": "4e67d56bc80ff122cac195b3429a49ccfdf510b2b4827781384a53bad798a4ad"
+        },
+        {
+          "name": "bom",
+          "payload": {
+            "parts": 18,
+            "connector": "USB-C"
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "8e2b9c72c4fbd12a2cdf8fd321872b63be23de33984e6acb95d10a2a1b367738"
+        }
+      ],
+      "dag": []
+    },
+    "expect": {
+      "status": "refusal",
+      "refusal_code": "view_drift",
+      "billable": false
+    }
+  },
+  {
+    "name": "verify_unchecked_nonlinear_refused",
+    "mode": "verify_artifact",
+    "request": {
+      "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+      "artifact_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+      "views": [
+        {
+          "name": "cad",
+          "payload": {
+            "enclosure_mm": 42
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "0a111445fd60f1539972a7914dc9953a504ea7c8eaaf50998f3a01fdbc97c0e5"
+        },
+        {
+          "name": "pcb",
+          "payload": {
+            "layers": 4,
+            "connector": "USB-C"
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "4e67d56bc80ff122cac195b3429a49ccfdf510b2b4827781384a53bad798a4ad"
+        },
+        {
+          "name": "bom",
+          "payload": {
+            "parts": 18,
+            "connector": "USB-C"
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "8e2b9c72c4fbd12a2cdf8fd321872b63be23de33984e6acb95d10a2a1b367738"
+        }
+      ],
+      "dag": [
+        {
+          "id": "N_NL",
+          "src_interface": "fluid",
+          "dst_interface": "drag",
+          "body": {
+            "rule": "navier_stokes"
+          },
+          "deps": [],
+          "constraints": [
+            {
+              "kind": "nonlinear",
+              "name": "turbulence"
+            }
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "status": "refusal",
+      "refusal_code": "unchecked_nonlinear",
+      "billable": false
+    }
+  },
+  {
+    "name": "verify_tampered_cache_refused",
+    "mode": "verify_artifact",
+    "request": {
+      "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+      "artifact_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+      "views": [
+        {
+          "name": "panel.csv",
+          "payload": {
+            "ALDH1A1": "0.259",
+            "GBA1": "0.170",
+            "FEN1": "0.132"
+          },
+          "declared_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+          "content_digest": "b33421532653bf7970c9918f2f66713af7a1c995d453c39db2e5299c67df7ac8"
+        },
+        {
+          "name": "SPEC.md",
+          "payload": {
+            "accession": "P39748",
+            "mem": "0.055"
+          },
+          "declared_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+          "content_digest": "3f7fb79aceeaab062de4549f8c7e6542bbe1999a16408ffe133c0e5f7f4c39aa"
+        }
+      ],
+      "dag": [
+        {
+          "id": "N1",
+          "src_interface": "panel",
+          "dst_interface": "ranked_targets",
+          "body": {
+            "rule": "pharma_p1_p2"
+          },
+          "deps": [],
+          "constraints": [
+            {
+              "kind": "strict_margin",
+              "name": "P1_ALDH1_vs_GBA1",
+              "lhs": "0.259",
+              "rhs": "0.170",
+              "eps": "0.0005",
+              "min_margin": "0"
+            },
+            {
+              "kind": "strict_margin",
+              "name": "P2_FEN1_vs_mem",
+              "lhs": "0.132",
+              "rhs": "0.055",
+              "eps": "0.0005",
+              "min_margin": "0"
+            }
+          ]
+        }
+      ]
+    },
+    "cache": {
+      "0a4c8f32a1846b6795439aac65ba5271af3332c9d8a4b73eb4820d4e027a7f2e": {
+        "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+        "toolchain": "leanprover/lean4:v4.35.0",
+        "src_interface": "panel",
+        "dst_interface": "ranked_targets",
+        "body": {
+          "rule": "TAMPERED"
+        },
+        "dep_keys": [],
+        "verdict": "verified"
+      }
+    },
+    "expect": {
+      "status": "refusal",
+      "refusal_code": "tampered_cache",
+      "billable": false
+    }
+  },
+  {
+    "name": "verify_cycle_in_dag_refused",
+    "mode": "verify_artifact",
+    "request": {
+      "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+      "artifact_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+      "views": [
+        {
+          "name": "cad",
+          "payload": {
+            "enclosure_mm": 42
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "0a111445fd60f1539972a7914dc9953a504ea7c8eaaf50998f3a01fdbc97c0e5"
+        },
+        {
+          "name": "pcb",
+          "payload": {
+            "layers": 4,
+            "connector": "USB-C"
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "4e67d56bc80ff122cac195b3429a49ccfdf510b2b4827781384a53bad798a4ad"
+        },
+        {
+          "name": "bom",
+          "payload": {
+            "parts": 18,
+            "connector": "USB-C"
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "8e2b9c72c4fbd12a2cdf8fd321872b63be23de33984e6acb95d10a2a1b367738"
+        }
+      ],
+      "dag": [
+        {
+          "id": "A",
+          "src_interface": "x",
+          "dst_interface": "y",
+          "body": {},
+          "deps": [
+            "B"
+          ]
+        },
+        {
+          "id": "B",
+          "src_interface": "y",
+          "dst_interface": "x",
+          "body": {},
+          "deps": [
+            "A"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "status": "refusal",
+      "refusal_code": "cycle_in_dag",
+      "billable": false
+    }
+  },
+  {
+    "name": "verify_self_verdict_refused",
+    "mode": "verify_artifact",
+    "request": {
+      "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+      "artifact_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+      "views": [
+        {
+          "name": "cad",
+          "payload": {
+            "enclosure_mm": 42
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "0a111445fd60f1539972a7914dc9953a504ea7c8eaaf50998f3a01fdbc97c0e5"
+        },
+        {
+          "name": "pcb",
+          "payload": {
+            "layers": 4,
+            "connector": "USB-C"
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "4e67d56bc80ff122cac195b3429a49ccfdf510b2b4827781384a53bad798a4ad"
+        },
+        {
+          "name": "bom",
+          "payload": {
+            "parts": 18,
+            "connector": "USB-C"
+          },
+          "declared_root": "e3c6c73852fa77de145f56fd4672bb9c4b4c21f60e754115f7991dfde7b5a515",
+          "content_digest": "8e2b9c72c4fbd12a2cdf8fd321872b63be23de33984e6acb95d10a2a1b367738"
+        }
+      ],
+      "dag": [],
+      "origin_is_self_probe": true
+    },
+    "expect": {
+      "status": "refusal",
+      "refusal_code": "self_verdict",
+      "billable": false
+    }
+  },
+  {
+    "name": "confirm_binding_valid",
+    "mode": "confirm_binding",
+    "request": {
+      "held_artifact_digest": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+      "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+      "verdict_receipt": {
+        "artifact_root": "8dcb5b295169417776b2b02abf7f623f6a6593a9876a8528aefa70c48ddfbed5",
+        "pinned_law_sha": "f981ce9497c45d74c8c105cffb67619dd912df2068c6169e6fdfe1a075cad62a",
+        "verdict": "verified",
+        "unmatched_delta_keys": [
+          "0a4c8f32a1846b6795439aac65ba5271af3332c9d8a4b73eb4820d4e027a7f2e"
+        ],
+        "receipt_digest": "4db050fa2ab9656276d7e1f896c1f339b713a0be37ad84eb72ffd9c4e67b21ed"
+      },
+      "expected_binding_digest": "2aa87a7263a2c4cdc16456a27ce2fd068e57d9b6799d0651ad7c1f1c4b8b5873"
+    },
+    "expect": {
+      "status": "bound",
+      "bound": true,
+      "verdict": "verified"
+    }
+  }
+]
