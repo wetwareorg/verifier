@@ -9,6 +9,7 @@ from fractions import Fraction
 from typing import Any
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+NUMERIC_BOUND = re.compile(r"[+-]?\d+(?:\.\d+)?|[+-]?\d+/\d+", re.ASCII)
 
 REFUSAL_CODES = frozenset(
     {
@@ -24,6 +25,7 @@ REFUSAL_CODES = frozenset(
         "resource_limit",
         "self_verdict",
         "hardware_actuation_forbidden",
+        "interface_mismatch",
     }
 )
 
@@ -38,7 +40,17 @@ def sha256_canonical(obj: Any) -> str:
 
 
 def is_hex64(value: Any) -> bool:
-    return isinstance(value, str) and bool(HEX64.match(value))
+    return isinstance(value, str) and bool(HEX64.fullmatch(value))
+
+
+def _contains_float(value: Any) -> bool:
+    if isinstance(value, float):
+        return True
+    if isinstance(value, dict):
+        return any(_contains_float(key) or _contains_float(item) for key, item in value.items())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_float(item) for item in value)
+    return False
 
 
 def _refusal(code: str, detail: str = "") -> dict[str, Any]:
@@ -53,9 +65,13 @@ def _refusal(code: str, detail: str = "") -> dict[str, Any]:
 
 
 def _to_fraction(val: Any) -> Fraction:
-    if isinstance(val, bool) or not isinstance(val, (int, str, Fraction)):
-        raise ValueError(f"exact numeric bound requires int or decimal string, got {type(val).__name__}")
-    return Fraction(val)
+    if isinstance(val, int) and not isinstance(val, bool):
+        return Fraction(val)
+    if isinstance(val, str) and NUMERIC_BOUND.fullmatch(val):
+        return Fraction(val)
+    raise ValueError(
+        f"exact numeric bound requires int or numeric string, got {type(val).__name__}"
+    )
 
 
 def evaluate_constraints(constraints: list[dict[str, Any]]) -> tuple[str | None, str | None]:
@@ -120,6 +136,8 @@ def gate_action(request: dict[str, Any]) -> dict[str, Any]:
     """Mode 1 (skills/gate-action.md): Pre-commit grant-lattice & realizability gate."""
     if not isinstance(request, dict):
         return _refusal("bad_envelope", "request must be an object")
+    if _contains_float(request):
+        return _refusal("bad_envelope", "floating-point values are outside the JSON domain")
     if request.get("actuates_hardware") is True:
         return _refusal("hardware_actuation_forbidden", "ACT returns specifications only (procedure Ax.9)")
     if "deny" in request or "deny_rules" in request:
@@ -270,6 +288,10 @@ def verify_artifact(
     """Mode 2 (skills/verify-artifact.md + skills/cache-lemma.md): Multi-view & DAG replay."""
     if not isinstance(request, dict):
         return _refusal("bad_envelope", "request must be an object")
+    if _contains_float(request) or _contains_float(cache):
+        return _refusal("bad_envelope", "floating-point values are outside the JSON domain")
+    if cache is not None and not isinstance(cache, dict):
+        return _refusal("bad_envelope", "cache must be an object")
     if request.get("origin_is_self_probe") is True:
         return _refusal("self_verdict", "verifier may not judge its own probe runs (popper §0)")
     if request.get("actuates_hardware") is True:
@@ -324,6 +346,13 @@ def verify_artifact(
         for req_field in ("src_interface", "dst_interface", "body"):
             if req_field not in node:
                 return _refusal("bad_envelope", f"node {node['id']!r} missing {req_field}")
+        for dep_id in node.get("deps", []):
+            dep = next(candidate for candidate in ordered if candidate["id"] == dep_id)
+            if canonical_json(dep["dst_interface"]) != canonical_json(node["src_interface"]):
+                return _refusal(
+                    "interface_mismatch",
+                    f"node {node['id']!r} source interface does not match dependency {dep_id!r}",
+                )
         dep_keys = [node_keys[d] for d in node.get("deps", [])]
         ckey = lemma_cache_key(pinned_law_sha, toolchain, node, dep_keys)
         node_keys[node["id"]] = ckey
@@ -331,6 +360,18 @@ def verify_artifact(
         if ckey in cache_store:
             entry = cache_store[ckey]
             if not isinstance(entry, dict):
+                return _refusal("tampered_cache", f"cache entry {ckey} malformed")
+            if any(field not in entry for field in ("src_interface", "dst_interface", "body")):
+                return _refusal("tampered_cache", f"cache entry {ckey} malformed")
+            if any(
+                field in entry and not isinstance(entry[field], str)
+                for field in ("pinned_law_sha", "toolchain")
+            ):
+                return _refusal("tampered_cache", f"cache entry {ckey} malformed")
+            if "dep_keys" in entry and (
+                not isinstance(entry["dep_keys"], list)
+                or not all(isinstance(dep_key, str) for dep_key in entry["dep_keys"])
+            ):
                 return _refusal("tampered_cache", f"cache entry {ckey} malformed")
             recheck_key = lemma_cache_key(
                 entry.get("pinned_law_sha", ""),
@@ -389,6 +430,8 @@ def confirm_binding(request: dict[str, Any]) -> dict[str, Any]:
     """Mode 3 (skills/confirm-binding.md): Confirm cached verdict still binds held artifact."""
     if not isinstance(request, dict):
         return _refusal("bad_envelope", "request must be an object")
+    if _contains_float(request):
+        return _refusal("bad_envelope", "floating-point values are outside the JSON domain")
     held = request.get("held_artifact_digest")
     law = request.get("pinned_law_sha")
     receipt = request.get("verdict_receipt")
@@ -398,6 +441,10 @@ def confirm_binding(request: dict[str, Any]) -> dict[str, Any]:
     for k in ("artifact_root", "pinned_law_sha", "verdict", "unmatched_delta_keys", "receipt_digest"):
         if k not in receipt:
             return _refusal("bad_envelope", f"receipt missing {k}")
+    if not isinstance(receipt["unmatched_delta_keys"], list) or not all(
+        isinstance(key, str) for key in receipt["unmatched_delta_keys"]
+    ):
+        return _refusal("bad_envelope", "receipt unmatched_delta_keys must be list[str]")
 
     expected_receipt_digest = sha256_canonical(
         {

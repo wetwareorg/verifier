@@ -23,7 +23,7 @@
     "bill strictly on unmatched cache delta including paid refuted checks",
     "never assert physical truth, wet-lab efficacy, hardware actuation, or insurance pricing"
   ],
-  "check": ["V1-V12"]
+  "check": ["V1-V13"]
 }
 ```
 
@@ -72,18 +72,19 @@ root(R) -> coherence(v_1..v_k) /\ realizable(C_mfg, grant_cap, trace) -> {verifi
 | `verified` | Verdict | Yes (`unmatched_delta_nodes`) | Artifact survived all pinned laws, coherence checks, bounds, and trace replay under `M_t` |
 | `refuted` | Verdict | Yes (`unmatched_delta_nodes`) | Well-formed artifact violated a pinned law, bound, tolerance, or trace check (cheap early falsification) |
 | `refusal_code` | Refusal | No (zero mutation) | Malformed envelope, unpinned law, bad digest, tampered cache, cycle, nonlinear gap, grant escalation, or resource cap |
+| `interface_mismatch` | Refusal | No (zero mutation) | A dependency's destination interface differs from the node's source interface |
 
 Closed refusal codes are pinned in `verifier.json`:
-`bad_envelope`, `unpinned_law`, `bad_digest`, `view_drift`, `grant_escalation`, `forbidden_deny_rule`, `unchecked_nonlinear`, `tampered_cache`, `cycle_in_dag`, `resource_limit`, `self_verdict`, `hardware_actuation_forbidden`.
+`bad_envelope`, `unpinned_law`, `bad_digest`, `view_drift`, `grant_escalation`, `forbidden_deny_rule`, `unchecked_nonlinear`, `tampered_cache`, `cycle_in_dag`, `resource_limit`, `self_verdict`, `hardware_actuation_forbidden`, `interface_mismatch`.
 
 ## §3 Two Paid CPU Jobs
 
 - **Ideation (falsification sieve):** Authors and formalizers pay pennies per unmatched delta to kill broken specs (`refuted`) before spending fab, wet-lab, launch, or counterparty capital.
 - **Handoff (consistency & binding):** Downstream agents, marketplaces, journals, regulators, and insurers pay to check unmatched deltas or confirm that a cached verdict still binds a held artifact.
 
-## §4 Check Invariants (`V1–V12`)
+## §4 Check Invariants (`V1–V13`)
 
-- `V1`: Canonical JSON encoding is deterministic (`sort_keys=True`, compact separators `,` and `:`).
+- `V1`: Canonical JSON encoding is deterministic (`sort_keys=True`, compact separators `,` and `:`); requests and cache values reject floating-point numbers anywhere in the JSON tree.
 - `V2`: Every view digest and root binding matches its recomputed `sha256`.
 - `V3`: Linear interval bounds (`lo <= val <= hi`, strict margin comparisons) evaluate with exact rational arithmetic (`fractions.Fraction`, zero float drift).
 - `V4`: Any nonlinear constraint returns `unchecked_nonlinear` unless an explicit linear certificate is supplied.
@@ -95,3 +96,4 @@ Closed refusal codes are pinned in `verifier.json`:
 - `V10`: Binding receipts fail on any 1-byte change to artifact digest, pinned law SHA, or verdict.
 - `V11`: Requests claiming self-verified probe outputs refuse as `self_verdict`; requests attempting actuator commands refuse as `hardware_actuation_forbidden`.
 - `V12`: Core specifications contain zero banned ownership/settlement tokens (`scripts/lint_ownership.py`).
+- `V13`: Every dependency's `dst_interface` is byte-identical under canonical JSON to its consumer's `src_interface`; otherwise verification refuses as `interface_mismatch`.
