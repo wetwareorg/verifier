@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ref import verifier
+from stage0 import discovery, mcp, x402
 
 MODES = frozenset({"gate_action", "verify_artifact", "confirm_binding"})
 SESSION_ID = re.compile(r"cs_(?:test|live)_[A-Za-z0-9]+\Z")
@@ -211,11 +212,53 @@ class Stage0App:
         stripe: Any,
         config: dict[str, Any],
         lemmas: Any | None = None,
+        facilitator: Any | None = None,
     ):
         self.store = store
         self.stripe = stripe
         self.config = config
         self.lemmas = lemmas if lemmas is not None else {}
+        self.facilitator = facilitator
+
+    def _x402_requirements(self, amount_cents: int) -> dict[str, Any] | None:
+        x402_cfg = self.config.get("x402")
+        if not isinstance(x402_cfg, Mapping):
+            return None
+        origin = discovery.public_origin(self.config)
+        fee_lookup = (
+            self.facilitator.fee_payer_for
+            if self.facilitator is not None and hasattr(self.facilitator, "fee_payer_for")
+            else None
+        )
+        bazaar = x402.bazaar_extension(
+            discovery.GATE_ACTION_EXAMPLE,
+            discovery.CHECK_REQUEST_SCHEMA,
+            discovery.CHECK_ACCEPTED_EXAMPLE,
+        )
+        return x402.build_payment_requirements(
+            x402_cfg,
+            amount_cents,
+            resource_url=f"{origin}/checks",
+            description="Deterministic CPU verification check (gate_action, verify_artifact, confirm_binding).",
+            fee_payer_lookup=fee_lookup,
+            bazaar=bazaar,
+        )
+
+    def _accepted_x402_job(
+        self, key: str, digest: str
+    ) -> tuple[int, dict[str, str], dict[str, Any]] | None:
+        if key not in self.store:
+            return None
+        job_id = self.store[key]
+        job_key = f"job:{job_id}"
+        record = self.store[job_key] if job_key in self.store else None
+        if isinstance(record, Mapping) and record.get("request_digest") == digest:
+            resp_headers = {"Location": f"/checks/{job_id}"}
+            payment_response = record.get("x402_payment_response")
+            if isinstance(payment_response, str) and payment_response:
+                resp_headers["PAYMENT-RESPONSE"] = payment_response
+            return self._response(202, {"job_id": job_id}, resp_headers)
+        return self._response(409, {"error": "payment_replay_conflict"})
 
     def _run_check(self, body: dict[str, Any]) -> dict[str, Any]:
         worker_body = {"mode": body.get("mode"), "request": body.get("request")}
@@ -320,6 +363,17 @@ class Stage0App:
             )
 
         digest = request_digest(body)
+        x402_header = next(
+            (
+                value
+                for key, value in headers.items()
+                if key.lower() in ("payment-signature", "x-payment")
+            ),
+            None,
+        )
+        if x402_header:
+            return self._post_checks_x402(body, digest, str(x402_header))
+
         header_value = next(
             (
                 value
@@ -405,6 +459,17 @@ class Stage0App:
                 202, {"job_id": job_id}, {"Location": f"/checks/{job_id}"}
             )
 
+        resp_headers: dict[str, str] = {}
+        x402_block: dict[str, Any] | None = None
+        requirements = self._x402_requirements(amount)
+        if requirements is not None and requirements.get("accepts"):
+            resp_headers["PAYMENT-REQUIRED"] = x402.encode_b64_json(requirements)
+            x402_block = {
+                "version": requirements["x402Version"],
+                "facilitator": self.config["x402"].get("facilitator_url"),
+                "accepts": requirements["accepts"],
+            }
+
         try:
             session_id, checkout_url = self.stripe.create_session(
                 digest,
@@ -415,15 +480,147 @@ class Stage0App:
             )
         except Exception:
             return self._response(502, {"error": "stripe_unavailable"})
-        return self._response(
-            402,
+        quote_body: dict[str, Any] = {
+            "request_digest": digest,
+            "unmatched_delta_nodes": nodes,
+            "amount_cents": amount,
+            "currency": currency,
+            "checkout_session_id": session_id,
+            "checkout_url": checkout_url,
+        }
+        if x402_block is not None:
+            quote_body["x402"] = x402_block
+        return self._response(402, quote_body, resp_headers)
+
+    def _post_checks_x402(
+        self,
+        body: dict[str, Any],
+        digest: str,
+        raw_header: str,
+    ) -> tuple[int, dict[str, str], dict[str, Any]]:
+        if self.facilitator is None or not isinstance(self.config.get("x402"), Mapping):
+            return self._response(
+                402,
+                {"error": "settlement_not_accepted", "reason": "x402_not_configured"},
+            )
+        sig_key = f"x402:{verifier.sha256_canonical(raw_header)}"
+        existing = self._accepted_x402_job(sig_key, digest)
+        if existing is not None:
+            return existing
+
+        payment_payload = x402.decode_b64_json(raw_header)
+        if payment_payload is None:
+            return self._response(
+                402,
+                {"error": "settlement_not_accepted", "reason": "bad_payment_header"},
+            )
+
+        result = self._run_check(body)
+        if result.get("status") == "refusal":
+            return self._response(422, result)
+        nodes = result.get("unmatched_delta_nodes", 0)
+        if not isinstance(nodes, int) or isinstance(nodes, bool) or nodes < 0:
+            return self._response(
+                422,
+                verifier._refusal(
+                    "resource_limit", "worker returned an invalid node count"
+                ),
+            )
+        try:
+            amount, waived = self.quote(result, body["mode"])
+        except ValueError:
+            return self._response(503, {"error": "pricing_not_configured"})
+
+        if amount == 0:
+            job_id = verifier.sha256_canonical(
+                {"request_digest": digest, "settlement": "free"}
+            )
+            self.store[f"job:{job_id}"] = {"request_digest": digest, "result": result}
+            if waived:
+                self._bump("metric:waived_cents", waived)
+            self._store_verified_lemmas(body, result)
+            return self._response(
+                202, {"job_id": job_id}, {"Location": f"/checks/{job_id}"}
+            )
+
+        requirements = self._x402_requirements(amount)
+        if requirements is None or not requirements.get("accepts"):
+            return self._response(
+                402,
+                {"error": "settlement_not_accepted", "reason": "x402_not_configured"},
+            )
+        req_header = {"PAYMENT-REQUIRED": x402.encode_b64_json(requirements)}
+        matched = x402.match_requirement(payment_payload, requirements["accepts"])
+        if matched is None:
+            return self._response(
+                402,
+                {"error": "settlement_not_accepted", "reason": "requirement_mismatch"},
+                req_header,
+            )
+
+        try:
+            verified = self.facilitator.verify(payment_payload, matched)
+        except Exception:
+            return self._response(502, {"error": "facilitator_unavailable"})
+        if verified.get("isValid") is not True:
+            reason = verified.get("invalidReason")
+            return self._response(
+                402,
+                {
+                    "error": "settlement_not_accepted",
+                    "reason": reason if isinstance(reason, str) and reason else "invalid_payment",
+                },
+                req_header,
+            )
+
+        try:
+            settled = self.facilitator.settle(payment_payload, matched)
+        except Exception:
+            return self._response(502, {"error": "facilitator_unavailable"})
+        tx = settled.get("transaction")
+        network = settled.get("network") if isinstance(settled.get("network"), str) else matched["network"]
+        if settled.get("success") is not True or not isinstance(tx, str) or not tx.strip():
+            reason = settled.get("errorReason")
+            return self._response(
+                402,
+                {
+                    "error": "settlement_not_accepted",
+                    "reason": reason if isinstance(reason, str) and reason else "settlement_failed",
+                },
+                req_header,
+            )
+
+        tx_key = f"x402tx:{network}:{tx}"
+        existing_tx = self._accepted_x402_job(tx_key, digest)
+        if existing_tx is not None:
+            return existing_tx
+
+        payment_response_b64 = x402.encode_b64_json(settled)
+        job_id = verifier.sha256_canonical(
             {
                 "request_digest": digest,
-                "unmatched_delta_nodes": nodes,
-                "amount_cents": amount,
-                "currency": currency,
-                "checkout_session_id": session_id,
-                "checkout_url": checkout_url,
+                "x402_network": network,
+                "x402_transaction": tx,
+            }
+        )
+        self.store[f"job:{job_id}"] = {
+            "request_digest": digest,
+            "x402_network": network,
+            "x402_transaction": tx,
+            "x402_payment_response": payment_response_b64,
+            "result": result,
+        }
+        self.store[sig_key] = job_id
+        self.store[tx_key] = job_id
+        self._bump("metric:collected_cents", amount)
+        self._bump("metric:paid_checks", 1)
+        self._store_verified_lemmas(body, result)
+        return self._response(
+            202,
+            {"job_id": job_id},
+            {
+                "Location": f"/checks/{job_id}",
+                "PAYMENT-RESPONSE": payment_response_b64,
             },
         )
 
@@ -499,7 +696,13 @@ def app_from_env(store: Any, lemmas: Any) -> Stage0App:
     config = load_config()
     config["success_url"] = success_url
     stripe = StripeClient(secret_key, config["stripe_api_version"])
-    return Stage0App(store, stripe, config, lemmas)
+    facilitator = None
+    x402_cfg = config.get("x402")
+    if isinstance(x402_cfg, Mapping):
+        fac_url = os.environ.get("STAGE0_X402_FACILITATOR_URL") or x402_cfg.get("facilitator_url")
+        if isinstance(fac_url, str) and fac_url:
+            facilitator = x402.X402FacilitatorClient(fac_url)
+    return Stage0App(store, stripe, config, lemmas, facilitator=facilitator)
 
 
 def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
@@ -512,6 +715,23 @@ def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
         def _not_found(self) -> None:
             self._send_json(404, {}, {"error": "not_found"})
 
+        def _send_bytes(
+            self,
+            status: int,
+            headers: dict[str, str],
+            payload: bytes,
+            content_type: str | None = None,
+        ) -> None:
+            self.send_response(status)
+            if content_type is not None:
+                self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(payload)))
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            if payload:
+                self.wfile.write(payload)
+
         def _send_json(
             self,
             status: int,
@@ -519,21 +739,12 @@ def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
             json_body: dict[str, Any],
         ) -> None:
             payload = verifier.canonical_json(json_body)
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            for name, value in headers.items():
-                self.send_header(name, value)
-            self.end_headers()
-            self.wfile.write(payload)
+            self._send_bytes(status, headers, payload, "application/json")
 
         def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
             self._send_json(code, {}, {"error": "http_error"})
 
-        def do_POST(self) -> None:
-            if self.path != "/checks":
-                self._send_json(404, {}, {"error": "not_found"})
-                return
+        def _read_body(self) -> bytes | None:
             try:
                 content_length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
@@ -542,26 +753,92 @@ def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
                     {},
                     verifier._refusal("bad_envelope", "invalid Content-Length"),
                 )
-                return
+                return None
             if content_length < 0:
                 self._send_json(
                     422,
                     {},
                     verifier._refusal("bad_envelope", "invalid Content-Length"),
                 )
-                return
+                return None
             read_size = min(content_length, app.config["max_body_bytes"] + 1)
-            raw_body = self.rfile.read(read_size)
-            status, headers, json_body = app.post_checks(raw_body, self.headers)
-            self._send_json(status, headers, json_body)
+            return self.rfile.read(read_size)
+
+        def do_OPTIONS(self) -> None:
+            path = urllib.parse.urlsplit(self.path).path
+            if path == "/checks/mcp":
+                self._send_bytes(204, dict(mcp.MCP_CORS_HEADERS), b"")
+                return
+            self._not_found()
+
+        def do_POST(self) -> None:
+            path = urllib.parse.urlsplit(self.path).path
+            if path == "/checks":
+                raw_body = self._read_body()
+                if raw_body is None:
+                    return
+                status, headers, json_body = app.post_checks(
+                    raw_body, dict(self.headers.items())
+                )
+                self._send_json(status, headers, json_body)
+                return
+            if path == "/checks/mcp":
+                raw_body = self._read_body()
+                if raw_body is None:
+                    return
+                status, headers, json_body = mcp.handle_mcp(
+                    app, raw_body, dict(self.headers.items())
+                )
+                if json_body is None:
+                    self._send_bytes(status, headers, b"")
+                else:
+                    self._send_json(status, headers, json_body)
+                return
+            self._send_json(404, {}, {"error": "not_found"})
 
         def do_GET(self) -> None:
-            if self.path == "/metrics":
+            path = urllib.parse.urlsplit(self.path).path
+            if path == "/checks":
+                origin = discovery.public_origin(app.config)
+                link_header = (
+                    f'<{origin}/checks/openapi.json>; rel="service-desc", '
+                    f'<{origin}/checks/bot.txt>; rel="describedby"'
+                )
+                accept = self.headers.get("Accept", "")
+                if "text/markdown" in accept.lower() and "application/json" not in accept.lower():
+                    self._send_bytes(
+                        200,
+                        {"Vary": "Accept", "Link": link_header},
+                        discovery.bot_txt(app.config).encode("utf-8"),
+                        "text/markdown; charset=utf-8",
+                    )
+                    return
+                self._send_json(
+                    200,
+                    {"Vary": "Accept", "Link": link_header},
+                    discovery.offer(app.config),
+                )
+                return
+            if path == "/checks/openapi.json":
+                self._send_json(200, {}, discovery.openapi(app.config))
+                return
+            if path == "/checks/bot.txt":
+                self._send_bytes(
+                    200,
+                    {},
+                    discovery.bot_txt(app.config).encode("utf-8"),
+                    "text/plain; charset=utf-8",
+                )
+                return
+            if path in ("/.well-known/x402", "/checks/.well-known/x402"):
+                self._send_json(200, {}, discovery.well_known_x402(app.config))
+                return
+            if path == "/metrics":
                 status, headers, json_body = app.get_metrics()
                 self._send_json(status, headers, json_body)
                 return
             prefix = "/checks/"
-            job_id = self.path[len(prefix) :] if self.path.startswith(prefix) else ""
+            job_id = path[len(prefix) :] if path.startswith(prefix) else ""
             if not re.fullmatch(r"[0-9a-f]{64}", job_id):
                 self._send_json(404, {}, {"error": "not_found"})
                 return

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from ref import verifier
-from stage0 import server, worker
+from stage0 import discovery, mcp, server, worker, x402
 
 
 VECTORS = json.loads(
@@ -788,6 +788,326 @@ class Stage0Tests(unittest.TestCase):
             http_server.shutdown()
             http_server.server_close()
             thread.join(timeout=5)
+
+
+class FakeFacilitator:
+    def __init__(
+        self,
+        *,
+        is_valid: bool = True,
+        invalid_reason: str | None = None,
+        settle_success: bool = True,
+        settle_error: str | None = None,
+        tx: str = "0x" + "ab" * 32,
+        fee_payer: str | None = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww",
+        verify_exc: Exception | None = None,
+        settle_exc: Exception | None = None,
+    ):
+        self.is_valid = is_valid
+        self.invalid_reason = invalid_reason
+        self.settle_success = settle_success
+        self.settle_error = settle_error
+        self.tx = tx
+        self.fee_payer = fee_payer
+        self.verify_exc = verify_exc
+        self.settle_exc = settle_exc
+        self.verify_calls: list[tuple[dict, dict]] = []
+        self.settle_calls: list[tuple[dict, dict]] = []
+
+    def fee_payer_for(self, network: str) -> str | None:
+        if network.startswith("solana:"):
+            return self.fee_payer
+        return None
+
+    def verify(self, payment_payload: dict, payment_requirements: dict) -> dict:
+        self.verify_calls.append((payment_payload, payment_requirements))
+        if self.verify_exc is not None:
+            raise self.verify_exc
+        out: dict = {"isValid": self.is_valid}
+        if self.invalid_reason:
+            out["invalidReason"] = self.invalid_reason
+        return out
+
+    def settle(self, payment_payload: dict, payment_requirements: dict) -> dict:
+        self.settle_calls.append((payment_payload, payment_requirements))
+        if self.settle_exc is not None:
+            raise self.settle_exc
+        out: dict = {
+            "success": self.settle_success,
+            "transaction": self.tx if self.settle_success else "",
+            "network": payment_requirements["network"],
+        }
+        if self.settle_error:
+            out["errorReason"] = self.settle_error
+        return out
+
+
+def x402_test_config(**overrides) -> dict:
+    cfg = server.load_config()
+    cfg["success_url"] = "https://example.invalid/complete"
+    cfg.update(overrides)
+    return cfg
+
+
+def signed_x402_header(requirement: dict) -> str:
+    return x402.encode_b64_json(
+        {
+            "x402Version": 2,
+            "accepted": requirement,
+            "payload": {"signature": "0x" + "11" * 65},
+        }
+    )
+
+
+class Stage0X402AndDiscoveryTests(unittest.TestCase):
+    def test_unpaid_402_emits_x402_v2_payment_required_and_bazaar(self) -> None:
+        body = request_body("verify_pharma_p1_p2_verified")
+        stripe = FakeStripe()
+        facilitator = FakeFacilitator()
+        app = server.Stage0App({}, stripe, x402_test_config(), {}, facilitator=facilitator)
+        status, headers, quote = app.post_checks(verifier.canonical_json(body), {})
+        self.assertEqual(status, 402)
+        self.assertIn("PAYMENT-REQUIRED", headers)
+        required = x402.decode_b64_json(headers["PAYMENT-REQUIRED"])
+        self.assertIsNotNone(required)
+        assert required is not None
+        self.assertEqual(required["x402Version"], 2)
+        self.assertEqual(required["resource"]["url"], "https://getwetware.xyz/checks")
+        accepts = [(a["network"], a["payTo"], a["amount"], a["asset"]) for a in required["accepts"]]
+        self.assertEqual(
+            accepts,
+            [
+                (
+                    "eip155:8453",
+                    "0x88A177F34a005B25Cd52D76b1Cc1440E66069F9c",
+                    "500000",
+                    "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                ),
+                (
+                    "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                    "CMh6Hc5koFPgoqh9zPqw9svfYKqyU1enyATdNXG4gbj5",
+                    "500000",
+                    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                ),
+            ],
+        )
+        self.assertEqual(
+            required["accepts"][1]["extra"]["feePayer"],
+            "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww",
+        )
+        bazaar = required["extensions"]["bazaar"]
+        self.assertEqual(bazaar["info"]["input"]["method"], "POST")
+        self.assertEqual(bazaar["info"]["input"]["bodyType"], "json")
+        self.assertIn("schema", bazaar)
+        self.assertIn("x402", quote)
+
+    def test_x402_paid_check_settles_caches_and_replays_idempotently(self) -> None:
+        body = request_body("verify_pharma_p1_p2_verified")
+        raw = verifier.canonical_json(body)
+        store: dict = {}
+        lemmas: dict = {}
+        stripe = FakeStripe()
+        facilitator = FakeFacilitator()
+        app = server.Stage0App(store, stripe, x402_test_config(), lemmas, facilitator=facilitator)
+
+        status, headers, _ = app.post_checks(raw, {})
+        self.assertEqual(status, 402)
+        required = x402.decode_b64_json(headers["PAYMENT-REQUIRED"])
+        assert required is not None
+        evm_req = required["accepts"][0]
+        sig = signed_x402_header(evm_req)
+
+        status, paid_headers, accepted = app.post_checks(raw, {"PAYMENT-SIGNATURE": sig})
+        self.assertEqual(status, 202)
+        self.assertIn("PAYMENT-RESPONSE", paid_headers)
+        settled = x402.decode_b64_json(paid_headers["PAYMENT-RESPONSE"])
+        assert settled is not None
+        self.assertTrue(settled["success"])
+        self.assertEqual(len(facilitator.verify_calls), 1)
+        self.assertEqual(len(facilitator.settle_calls), 1)
+        self.assertEqual(store["metric:collected_cents"], 50)
+        self.assertEqual(store["metric:paid_checks"], 1)
+        self.assertGreater(len(lemmas), 0)
+
+        # Replay with same PAYMENT-SIGNATURE and same body is idempotent without re-settling
+        replay_status, replay_headers, replay_body = app.post_checks(raw, {"PAYMENT-SIGNATURE": sig})
+        self.assertEqual(replay_status, 202)
+        self.assertEqual(replay_body["job_id"], accepted["job_id"])
+        self.assertIn("PAYMENT-RESPONSE", replay_headers)
+        self.assertEqual(len(facilitator.settle_calls), 1)
+
+        # Reusing same PAYMENT-SIGNATURE for a different body returns 409
+        other = verifier.canonical_json(request_body("gate_action_valid_spend_cap"))
+        conflict_status, _, conflict_body = app.post_checks(other, {"PAYMENT-SIGNATURE": sig})
+        self.assertEqual(conflict_status, 409)
+        self.assertEqual(conflict_body["error"], "payment_replay_conflict")
+
+        # Repeat unpaid call on now-cached artifact is free (flywheel)
+        free_status, _, _ = app.post_checks(raw, {})
+        self.assertEqual(free_status, 202)
+
+    def test_x402_refusal_never_settles_and_mismatch_is_rejected(self) -> None:
+        bad_body = verifier.canonical_json(request_body("verify_hardware_view_drift_refused"))
+        facilitator = FakeFacilitator()
+        app = server.Stage0App({}, FakeStripe(), x402_test_config(), {}, facilitator=facilitator)
+        dummy_sig = x402.encode_b64_json({"x402Version": 2, "accepted": {}, "payload": {}})
+        status, _, body_out = app.post_checks(bad_body, {"PAYMENT-SIGNATURE": dummy_sig})
+        self.assertEqual(status, 422)
+        self.assertEqual(body_out["refusal_code"], "view_drift")
+        self.assertEqual(facilitator.verify_calls, [])
+        self.assertEqual(facilitator.settle_calls, [])
+
+        # Wrong amount fails closed before verify/settle
+        good_raw = verifier.canonical_json(request_body("gate_action_valid_spend_cap"))
+        wrong_sig = signed_x402_header(
+            {
+                "scheme": "exact",
+                "network": "eip155:8453",
+                "amount": "10000",
+                "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "payTo": "0x88A177F34a005B25Cd52D76b1Cc1440E66069F9c",
+            }
+        )
+        status, headers, out = app.post_checks(good_raw, {"PAYMENT-SIGNATURE": wrong_sig})
+        self.assertEqual(status, 402)
+        self.assertEqual(out["reason"], "requirement_mismatch")
+        self.assertIn("PAYMENT-REQUIRED", headers)
+        self.assertEqual(facilitator.verify_calls, [])
+
+        # Facilitator rejection returns 402 without storing job
+        reject_fac = FakeFacilitator(is_valid=False, invalid_reason="bad_signature")
+        app2 = server.Stage0App({}, FakeStripe(), x402_test_config(), {}, facilitator=reject_fac)
+        _, h402, _ = app2.post_checks(good_raw, {})
+        req = x402.decode_b64_json(h402["PAYMENT-REQUIRED"])
+        assert req is not None
+        status, _, out = app2.post_checks(
+            good_raw, {"PAYMENT-SIGNATURE": signed_x402_header(req["accepts"][0])}
+        )
+        self.assertEqual(status, 402)
+        self.assertEqual(out["reason"], "bad_signature")
+        self.assertEqual(reject_fac.settle_calls, [])
+
+    def test_discovery_endpoints_and_mcp_streamable_http(self) -> None:
+        store: dict = {}
+        facilitator = FakeFacilitator()
+        app = server.Stage0App(store, FakeStripe(), x402_test_config(), {}, facilitator=facilitator)
+        ready = threading.Event()
+        holder: dict = {}
+
+        def on_ready(http_server) -> None:
+            holder["server"] = http_server
+            ready.set()
+
+        thread = threading.Thread(
+            target=server.serve,
+            args=(0, app),
+            kwargs={"on_ready": on_ready},
+            daemon=True,
+        )
+        thread.start()
+        self.assertTrue(ready.wait(5))
+        http_server = holder["server"]
+        base = f"http://127.0.0.1:{http_server.server_address[1]}"
+        try:
+            # GET /checks JSON offer
+            with urllib.request.urlopen(f"{base}/checks", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("openapi.json", resp.headers["Link"])
+                offer_json = json.loads(resp.read())
+            self.assertEqual(offer_json["service"], "wetware verifier")
+            self.assertEqual(offer_json["payment"]["x402"]["version"], 2)
+
+            # GET /checks Markdown negotiation
+            md_req = urllib.request.Request(f"{base}/checks", headers={"Accept": "text/markdown"})
+            with urllib.request.urlopen(md_req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("text/markdown", resp.headers["Content-Type"])
+                self.assertIn("PAYMENT-SIGNATURE", resp.read().decode("utf-8"))
+
+            # GET /checks/openapi.json, /checks/bot.txt, /.well-known/x402
+            with urllib.request.urlopen(f"{base}/checks/openapi.json", timeout=5) as resp:
+                spec = json.loads(resp.read())
+            self.assertEqual(spec["openapi"], "3.1.0")
+            self.assertIn("/checks", spec["paths"])
+            with urllib.request.urlopen(f"{base}/checks/bot.txt", timeout=5) as resp:
+                self.assertIn("wetware verifier", resp.read().decode("utf-8"))
+            with urllib.request.urlopen(f"{base}/.well-known/x402", timeout=5) as resp:
+                wk = json.loads(resp.read())
+            self.assertEqual(wk["x402Version"], 2)
+
+            # OPTIONS /checks/mcp CORS
+            opt = urllib.request.Request(f"{base}/checks/mcp", method="OPTIONS")
+            with urllib.request.urlopen(opt, timeout=5) as resp:
+                self.assertEqual(resp.status, 204)
+                self.assertEqual(resp.headers["Access-Control-Allow-Origin"], "*")
+
+            def mcp_call(payload: dict) -> dict:
+                req = urllib.request.Request(
+                    f"{base}/checks/mcp",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    return json.loads(resp.read())
+
+            init = mcp_call({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            self.assertEqual(init["result"]["serverInfo"]["name"], "wetware-verifier")
+
+            listed = mcp_call({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            tool_names = [t["name"] for t in listed["result"]["tools"]]
+            self.assertEqual(
+                tool_names,
+                ["get_verifier_offer", "gate_action", "verify_artifact", "confirm_binding", "get_check_result"],
+            )
+
+            # Unpaid gate_action via MCP returns _meta["x402/payment-required"]
+            gate_req = request_body("gate_action_valid_spend_cap")["request"]
+            unpaid = mcp_call(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {"name": "gate_action", "arguments": {"request": gate_req}},
+                }
+            )
+            self.assertTrue(unpaid["result"]["isError"])
+            pay_req = unpaid["result"]["_meta"]["x402/payment-required"]
+            self.assertEqual(pay_req["x402Version"], 2)
+
+            # Paid retry via MCP _meta["x402/payment"] returns verdict + payment-response
+            paid = mcp_call(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "gate_action",
+                        "arguments": {"request": gate_req},
+                        "_meta": {
+                            "x402/payment": {
+                                "x402Version": 2,
+                                "accepted": pay_req["accepts"][0],
+                                "payload": {"signature": "0x" + "22" * 65},
+                            }
+                        },
+                    },
+                }
+            )
+            self.assertFalse(paid["result"].get("isError", False))
+            self.assertEqual(paid["result"]["structuredContent"]["result"]["verdict"], "verified")
+            self.assertTrue(paid["result"]["_meta"]["x402/payment-response"]["success"])
+        finally:
+            http_server.shutdown()
+            http_server.server_close()
+            thread.join(timeout=5)
+
+    def test_server_json_mcp_registry_manifest(self) -> None:
+        manifest = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["name"], "xyz.getwetware/verifier")
+        self.assertEqual(manifest["remotes"][0]["type"], "streamable-http")
+        self.assertEqual(manifest["remotes"][0]["url"], "https://getwetware.xyz/checks/mcp")
 
 
 if __name__ == "__main__":
