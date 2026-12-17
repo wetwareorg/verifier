@@ -340,6 +340,28 @@ class Stage0App:
     ) -> tuple[int, dict[str, str], dict[str, Any]]:
         if len(raw_body) > self.config["max_body_bytes"]:
             return self._response(413, {"error": "request_too_large"})
+        has_payment_header = any(
+            key.lower() in ("payment-signature", "x-payment", "x-stripe-checkout-session")
+            for key in headers
+        )
+        if not raw_body.strip() and not has_payment_header:
+            requirements = self._x402_requirements(self.config["min_charge_cents"])
+            if requirements is not None and requirements.get("accepts"):
+                return self._response(
+                    402,
+                    {
+                        "error": "payment_required",
+                        "message": "POST /checks with a JSON verification request (mode + request). See GET /checks or GET /checks/openapi.json.",
+                        "amount_cents": self.config["min_charge_cents"],
+                        "currency": self.config["currency"],
+                        "x402": {
+                            "version": requirements["x402Version"],
+                            "facilitator": self.config["x402"].get("facilitator_url"),
+                            "accepts": requirements["accepts"],
+                        },
+                    },
+                    {"PAYMENT-REQUIRED": x402.encode_b64_json(requirements)},
+                )
         try:
             body = json.loads(raw_body)
         except (json.JSONDecodeError, UnicodeDecodeError):
