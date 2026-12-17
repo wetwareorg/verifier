@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import io
 import json
 import sys
 import threading
@@ -296,6 +297,21 @@ class Stage0Tests(unittest.TestCase):
                 client.retrieve_session("bad")
             urlopen.assert_not_called()
 
+    def test_stripe_request_maps_resource_missing_to_session_exception(self) -> None:
+        client = server.StripeClient("sk_test_placeholder", "2026-11-18.endive")
+        error = urllib.error.HTTPError(
+            "https://api.stripe.com/v1/checkout/sessions/cs_live_notreal",
+            404,
+            "Not Found",
+            {},
+            io.BytesIO(b'{"error":{"code":"resource_missing"}}'),
+        )
+        with mock.patch.object(
+            server.urllib.request, "urlopen", side_effect=error
+        ):
+            with self.assertRaises(server.StripeSessionMissing):
+                client._request("/checkout/sessions/cs_live_notreal")
+
     def test_environment_configuration_fails_closed(self) -> None:
         with mock.patch.dict(server.os.environ, {}, clear=True):
             with self.assertRaises(RuntimeError):
@@ -511,6 +527,39 @@ class Stage0Tests(unittest.TestCase):
             self.assertEqual(status, 502)
             self.assertEqual(response["error"], "stripe_unavailable")
             self.assertEqual(store, {})
+
+    def test_unknown_session_is_not_accepted_or_counted(self) -> None:
+        body = request_body("verify_pharma_p1_p2_verified")
+        store: dict = {}
+        app = server.Stage0App(
+            store,
+            FakeStripe(retrieve_error=server.StripeSessionMissing("missing")),
+            test_config(),
+        )
+        with mock.patch.object(server, "run_check") as run_check:
+            status, _, response = app.post_checks(
+                verifier.canonical_json(body),
+                {"X-Stripe-Checkout-Session": "cs_live_notreal"},
+            )
+        self.assertEqual(status, 402)
+        self.assertEqual(
+            response,
+            {
+                "error": "settlement_not_accepted",
+                "reason": "unknown_session",
+            },
+        )
+        self.assertEqual(store, {})
+        self.assertEqual(
+            app.get_metrics()[2],
+            {
+                "waived_cents": 0,
+                "collected_cents": 0,
+                "paid_checks": 0,
+                "price_alarm": False,
+            },
+        )
+        run_check.assert_not_called()
 
     def test_session_replay_is_idempotent_and_conflicting_body_is_rejected(self) -> None:
         body = request_body("verify_pharma_p1_p2_verified")

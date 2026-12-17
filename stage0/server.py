@@ -104,6 +104,10 @@ class StripeAPIError(Exception):
     pass
 
 
+class StripeSessionMissing(StripeAPIError):
+    pass
+
+
 class StripeClient:
     def __init__(self, secret_key: str, api_version: str):
         self.secret_key = secret_key
@@ -134,8 +138,24 @@ class StripeClient:
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
                 payload = json.loads(response.read())
+        except urllib.error.HTTPError as exc:
+            try:
+                error_payload = json.loads(exc.read())
+            except Exception:
+                error_payload = None
+            stripe_error = (
+                error_payload.get("error")
+                if isinstance(error_payload, dict)
+                else None
+            )
+            if (
+                exc.code == 404
+                and isinstance(stripe_error, dict)
+                and stripe_error.get("code") == "resource_missing"
+            ):
+                raise StripeSessionMissing("Stripe session not found") from exc
+            raise StripeAPIError("Stripe request failed") from exc
         except (
-            urllib.error.HTTPError,
             urllib.error.URLError,
             TimeoutError,
             OSError,
@@ -318,6 +338,11 @@ class Stage0App:
                 )
             try:
                 session = self.stripe.retrieve_session(session_id)
+            except StripeSessionMissing:
+                return self._response(
+                    402,
+                    {"error": "settlement_not_accepted", "reason": "unknown_session"},
+                )
             except Exception:
                 return self._response(502, {"error": "stripe_unavailable"})
 
