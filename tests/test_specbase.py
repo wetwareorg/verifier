@@ -43,6 +43,17 @@ class SpecbaseInvariants(unittest.TestCase):
                 self.assertIn(repo, pin_doc)
                 self.assertIn(sha, pin_doc)
 
+    def test_lean_catalog_revision_matches_verifier_pin(self) -> None:
+        cfg = json.loads((ROOT / "verifier.json").read_text(encoding="utf-8"))
+        lakefile = (ROOT / "lean" / "lakefile.toml").read_text(encoding="utf-8")
+        match = re.search(
+            r'\[\[require\]\]\s+name\s*=\s*"catalog".*?rev\s*=\s*"([0-9a-f]+)"',
+            lakefile,
+            re.S,
+        )
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group(1), cfg["pins"]["wetwareorg/catalog"])
+
     def test_graph_links_are_mutual(self) -> None:
         tracked = subprocess.run(
             ["git", "ls-files", "*.md"],

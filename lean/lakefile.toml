@@ -1,0 +1,16 @@
+name = "verifier"
+version = "0.1.0"
+defaultTargets = ["Verifier", "cache-audit"]
+
+[[require]]
+name = "catalog"
+git = "https://github.com/wetwareorg/catalog"
+rev = "124a64dc87cfae5f19cd1d65e3174c973f47f6a0"
+subDir = "lean"
+
+[[lean_lib]]
+name = "Verifier"
+
+[[lean_exe]]
+name = "cache-audit"
+root = "CacheAudit"

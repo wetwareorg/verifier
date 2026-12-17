@@ -1,0 +1,36 @@
+name: verifier-ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ownership lint
+        run: python3 scripts/lint_ownership.py
+      - name: install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.35.0
+      - name: Lean kernel and vector audit
+        working-directory: lean
+        run: |
+          lake build
+          lake exe cache-audit ../vectors/cache-1/vectors.json
+      - name: Python tests and exact parity
+        run: VERIFIER_REQUIRE_LEAN=1 python3 -m unittest discover -s tests -v
+      - name: reject unfinished Lean proofs
+        run: |
+          if grep -R -n -E --include='*.lean' --exclude-dir=.lake '\b(sorry|axiom|native_decide)\b' lean; then
+            exit 1
+          else
+            status=$?
+            test "$status" -eq 1
+          fi

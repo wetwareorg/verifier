@@ -137,6 +137,102 @@ class VerifierKernelTests(unittest.TestCase):
         )
         self.assertEqual(bind_bad["refusal_code"], "bad_digest")
 
+    def test_hex_digest_rejects_trailing_newline(self) -> None:
+        self.assertFalse(v.is_hex64("a" * 64 + "\n"))
+
+    def test_float_values_are_rejected_before_mode_specific_checks(self) -> None:
+        self.assertEqual(v.gate_action({"requested": [1.0]})["refusal_code"], "bad_envelope")
+        self.assertEqual(v.confirm_binding({"nested": [float("nan")]})["refusal_code"], "bad_envelope")
+        self.assertEqual(
+            v.verify_artifact({"origin_is_self_probe": True, "view": {"value": float("inf")}})[
+                "refusal_code"
+            ],
+            "bad_envelope",
+        )
+        self.assertEqual(v.verify_artifact({}, cache={"value": 1.0})["refusal_code"], "bad_envelope")
+        self.assertEqual(v.verify_artifact({}, cache=[])["refusal_code"], "bad_envelope")
+
+    def test_numeric_bounds_use_closed_ascii_grammar(self) -> None:
+        for accepted in (7, "+7", "-7.25", "3/4", "-3/4"):
+            with self.subTest(value=accepted):
+                self.assertIsInstance(v._to_fraction(accepted), type(v.Fraction(1)))
+        for rejected in (True, 1.0, " 1", "1 ", "1e3", "1_000", ".5", "inf", "1/0", "١"):
+            with self.subTest(value=rejected):
+                with self.assertRaises((ValueError, ZeroDivisionError)):
+                    v._to_fraction(rejected)
+
+    def test_cache_entry_shape_and_optional_field_types_are_audited(self) -> None:
+        root, views = make_views({"view": {"ok": True}})
+        node = {
+            "id": "N",
+            "src_interface": "source",
+            "dst_interface": "result",
+            "body": {"rule": "identity"},
+            "deps": [],
+        }
+        request = {"pinned_law_sha": LAW_SHA, "artifact_root": root, "views": views, "dag": [node]}
+        key = v.lemma_cache_key(LAW_SHA, "leanprover/lean4:v4.35.0", node, [])
+        valid_entry = {
+            "pinned_law_sha": LAW_SHA,
+            "toolchain": "leanprover/lean4:v4.35.0",
+            "src_interface": node["src_interface"],
+            "dst_interface": node["dst_interface"],
+            "body": node["body"],
+            "dep_keys": [],
+            "verdict": "verified",
+        }
+        for mutate in (
+            lambda entry: entry.pop("body"),
+            lambda entry: entry.update(pinned_law_sha=1),
+            lambda entry: entry.update(toolchain=None),
+            lambda entry: entry.update(dep_keys="not-a-list"),
+            lambda entry: entry.update(dep_keys=[1]),
+        ):
+            entry = dict(valid_entry)
+            mutate(entry)
+            with self.subTest(entry=entry):
+                result = v.verify_artifact(request, cache={key: entry})
+                self.assertEqual(result["refusal_code"], "tampered_cache")
+
+    def test_confirm_binding_rejects_non_string_delta_keys(self) -> None:
+        request = {
+            "held_artifact_digest": "a" * 64,
+            "pinned_law_sha": "b" * 64,
+            "verdict_receipt": {
+                "artifact_root": "a" * 64,
+                "pinned_law_sha": "b" * 64,
+                "verdict": "verified",
+                "unmatched_delta_keys": "not-a-list",
+                "receipt_digest": "c" * 64,
+            },
+        }
+        self.assertEqual(v.confirm_binding(request)["refusal_code"], "bad_envelope")
+
+    def test_dependency_interface_mismatch_is_refused(self) -> None:
+        root, views = make_views({"view": {"ok": True}})
+        request = {
+            "pinned_law_sha": LAW_SHA,
+            "artifact_root": root,
+            "views": views,
+            "dag": [
+                {
+                    "id": "A",
+                    "src_interface": "input",
+                    "dst_interface": {"type": "A"},
+                    "body": {},
+                    "deps": [],
+                },
+                {
+                    "id": "B",
+                    "src_interface": {"type": "B"},
+                    "dst_interface": "output",
+                    "body": {},
+                    "deps": ["A"],
+                },
+            ],
+        }
+        self.assertEqual(v.verify_artifact(request)["refusal_code"], "interface_mismatch")
+
 
 if __name__ == "__main__":
     unittest.main()

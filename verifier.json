@@ -27,7 +27,8 @@
     "cycle_in_dag",
     "resource_limit",
     "self_verdict",
-    "hardware_actuation_forbidden"
+    "hardware_actuation_forbidden",
+    "interface_mismatch"
   ],
   "billing": {
     "unit": "unmatched_delta_nodes",

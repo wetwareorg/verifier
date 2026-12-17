@@ -1,0 +1,16 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"url": "https://github.com/wetwareorg/catalog",
+   "type": "git",
+   "subDir": "lean",
+   "scope": "",
+   "rev": "124a64dc87cfae5f19cd1d65e3174c973f47f6a0",
+   "name": "catalog",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "124a64dc87cfae5f19cd1d65e3174c973f47f6a0",
+   "inherited": false,
+   "configFile": "lakefile.toml"}],
+ "name": "verifier",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}
