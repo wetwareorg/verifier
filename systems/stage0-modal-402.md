@@ -32,13 +32,16 @@ Stage 0 serves deterministic CPU checks on usage-priced Modal workers behind an 
 - → [constructor-reuse.md](constructor-reuse.md)
 - → [consumer-underwriting.md](consumer-underwriting.md)
 
-## Outer HTTP Flow (Proposal)
+## Outer HTTP Flow
 
-1. `POST /checks` validates envelope syntax, pinned law digest, and cache-delta size *before* quoting (malformed inputs fail fast with `422` and zero charge).
-2. Return HTTP `402` carrying an input-bound quote computed strictly from `unmatched_delta_nodes` and resource caps (`max_wall_seconds`, `max_rss_mb` in `verifier.json`).
-3. Accept a retried request carrying outer settlement proof, map `(request_digest, receipt)` idempotently to one job, and return `202` with `Location: /checks/{job_id}`.
-4. `GET /checks/{job_id}` returns the deterministic kernel verdict (`verified` or `refuted`, both billable) plus its canonical `receipt_digest` and `binding_digest`.
-5. Infrastructure failure or resource exhaustion (`resource_limit`) is never reported as `refuted`.
+1. `POST /checks` validates body size, JSON syntax, and mode. A caller-supplied `cache` is refused with `422`; the request digest covers only `mode` and `request`. The quote pass runs in a bounded worker subprocess using `max_wall_seconds` and `max_rss_mb` from `verifier.json`.
+2. For `verify_artifact`, Stage 0 builds the worker cache only from its server-side lemma store. A verified result is added to that store only after its job is stored; refusals and refuted results never seed it. Kernel refusals return `422` without settlement.
+3. Pricing is: `confirm_binding` with `bound` status costs 50 cents. With no cache hits, delta nodes cost `max(nodes * price_cents_per_delta_node, min_charge_cents)`. With hits, the raw node price applies; below the Stripe minimum, policy either waives the charge or floors it to the minimum. Zero-amount results are stored and returned as `202`; unset per-node pricing fails closed with `503`.
+4. A positive quote creates a Stripe Checkout Session and returns `402` with the amount and checkout URL, but not the verdict. The amount and request digest are written to session metadata, with the digest also used as `client_reference_id`. The success URL is `https://getwetware.xyz/checks/paid?session_id={CHECKOUT_SESSION_ID}`.
+5. The retry supplies `X-Stripe-Checkout-Session`. Settlement requires a paid, complete session whose metadata digest and client reference match, whose currency is configured, and whose total equals the amount in metadata and meets the Stripe minimum. The quoted amount is not recalculated if the lemma cache has grown. Accepted sessions map idempotently to one job.
+6. Accepted work is run against the current server cache, stored, and returned as `202` with `Location: /checks/{job_id}`. `GET /checks/{job_id}` returns the stored request digest and deterministic kernel result.
+7. The worker applies subprocess `RLIMIT_AS`, `RLIMIT_CPU`, and a wall timeout; failures become the non-billable `resource_limit` refusal and are never reported as `refuted`. Stage 0 is CPU-only (`gpu: none`); the implementation is in `stage0/`, outside the deterministic kernel.
+8. `GET /metrics` tracks waived cents separately from collected cents as a counter, not revenue; `price_alarm` is true when waived cents exceed collected cents, signaling that the node price is wrong.
 
 ## Stage-0 Capital Gate (`K6`)
 

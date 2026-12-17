@@ -39,4 +39,5 @@
 
 - **FormalGen (`arXiv:2611.41809v1`, Marom & Buehler, 2026-11-30):** Algorithmic basis for typed law morphisms, content-hashed compositional lemma reuse, and unmatched-delta amortization. Note: FormalGen still requires external simulation (FEM) for physical validation — formal checking certifies derivation under pinned laws only.
 - **Modal metered CPU (`https://modal.com/docs/guide/resources`):** Stage-0 usage-priced CPU execution surface with zero idle hardware capex.
+- **Stripe API `2026-11-18.endive`:** Checkout Sessions are used for outer settlement only and never enter the deterministic kernel.
 - **Constructor Theory & Assembly Theory (conceptual framing only):** Explicitly non-billable conceptual inspirations (`WET-189`). Neither supplies a billable consumer certificate or a physical warranty.
