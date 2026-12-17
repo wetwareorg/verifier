@@ -5,7 +5,7 @@ updated: 2026-12-17
 domain: verifier|formal-consistency|proof-cache|manufacturability|horizontal-cpu
 scope: all
 governs: docs/follow-agent-contract.md
-checksum: sha256:0c6479591dcc24aa1635e5eaee165bb9a2e56ea2e804ddcdf2976c850a622c52
+checksum: sha256:e0e2ca9d7ca3c09b3dafde1a8d27c142e7592d1bd1757eef83b9dbc8221efd06
 ::end
 
 ::schema
@@ -17,7 +17,7 @@ scope-levels: [all, formalizer, verifier, consumer, probe]
 ::index
 # id | type | scope | conf | keywords
 banner | meta | all | 1.00 | formal-consistency, realizability, never-physical-truth, never-underwriting
-contract | stage | all | 1.00 | universal-primitive, multi-view-root, cache-delta, grant-lattice, V1-V12, refusal-codes
+contract | stage | all | 1.00 | universal-primitive, multi-view-root, cache-delta, grant-lattice, V1-V13, refusal-codes
 pins | stage | all | 1.00 | catalog, web, popper, procedure, water, pharma, formalgen, modal
 gate | skill | verifier | 1.00 | pre-commit, allow-only-lattice, no-escalation, forbidden-deny-rule, linear-bounds
 verify | skill | verifier | 1.00 | ideation-falsification, paid-refuted, view-drift, dag-replay, self-verdict
@@ -27,6 +27,8 @@ modal402 | system | verifier | 1.00 | stage0, metered-cpu, outer-http-402, zero-
 reuse | system | verifier | 1.00 | private-delta, sla-binding, curated-registries, constructor-non-billable
 consumers | system | consumer | 1.00 | whole-economy, eight-sectors, thin-external-adapters, underwriting-input
 probes | system | probe | 1.00 | robots, rockets, reactors, one-way-membrane, separate-pnl, stage2-ringfenced
+lean | stage | all | 1.00 | lean-kernel, strict-json, sha256, cache-audit, morphism, V13
+ci | system | verifier | 1.00 | lake-build, vector-audit, python-parity, ownership-lint, proof-scan
 ::end
 
 ::node [id=banner type=meta confidence=1.00 scope=all updated=2026-12-17]
@@ -38,6 +40,36 @@ Read DISCLAIMER before any node.
 ::end
 ::edges
 ->[:precedes] contract
+::end
+::end
+
+::node [id=lean type=stage confidence=1.00 scope=all updated=2026-12-17]
+::dense
+leanprover/lean4:v4.35.0|strict-json|sha256|cache-substitution|interface-morphism|V13
+::end
+::full
+Executable Lean core kernel with theorem map and pinned membrane model.
+::end
+::edges
+->[:requires] lean/AUDIT.md
+->[:requires] lean/lakefile.toml
+->[:requires] verifier.json
+->[:precedes] ci
+->[:refuses] interface_mismatch
+::end
+::end
+
+::node [id=ci type=system confidence=1.00 scope=verifier updated=2026-12-17]
+::dense
+ownership-lint|lake-build|golden-vectors|python-lean-exact-parity|proof-scan
+::end
+::full
+Continuous integration runs reference vectors, the Lean kernel, parity tests, and proof hygiene.
+::end
+::edges
+->[:requires] .github/workflows/ci.yml
+->[:requires] tests/test_parity.py
+->[:precedes] reuse
 ::end
 ::end
 

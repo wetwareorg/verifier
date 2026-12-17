@@ -30,6 +30,7 @@
 - → [../systems/constructor-reuse.md](../systems/constructor-reuse.md)
 - → [../systems/consumer-underwriting.md](../systems/consumer-underwriting.md)
 - → [../systems/probe-boundary.md](../systems/probe-boundary.md)
+- → [../lean/AUDIT.md](../lean/AUDIT.md)
 
 ## Route
 
@@ -47,6 +48,7 @@
 | Enforce one-way physical probe separation (`ROBOTS`/`ROCKETS`/`REACTORS`) | `systems/probe-boundary.md` |
 | Traverse without reading prose | `ooc/verifier.og` |
 | Run deterministic reference checks and golden vectors | `ref/verifier.py` + `tests/test_verifier.py` |
+| Inspect the Lean kernel, theorem map, and exact parity harness | `lean/` + `tests/test_parity.py` |
 
 ## Reading Order
 
