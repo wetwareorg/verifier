@@ -1103,6 +1103,21 @@ class Stage0X402AndDiscoveryTests(unittest.TestCase):
             http_server.server_close()
             thread.join(timeout=5)
 
+    def test_empty_probe_returns_402_discovery_challenge_without_stripe(self) -> None:
+        stripe = FakeStripe()
+        app = server.Stage0App({}, stripe, x402_test_config(), {}, facilitator=FakeFacilitator())
+        status, headers, _body = app.post_checks(b"", {})
+        self.assertEqual(status, 402)
+        self.assertIn("PAYMENT-REQUIRED", headers)
+        decoded = x402.decode_b64_json(headers["PAYMENT-REQUIRED"])
+        assert decoded is not None
+        self.assertEqual(decoded["x402Version"], 2)
+        self.assertIn("bazaar", decoded["extensions"])
+        self.assertEqual(len(stripe.create_calls), 0)
+        # Non-empty invalid JSON or empty object still refuses with 422
+        st2, _, _ = app.post_checks(b"{}", {})
+        self.assertEqual(st2, 422)
+
     def test_server_json_mcp_registry_manifest(self) -> None:
         manifest = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "xyz.getwetware/verifier")
