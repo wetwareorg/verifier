@@ -15,7 +15,10 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parent.parent
-CFG = json.loads((ROOT / "verifier.json").read_text(encoding="utf-8"))["stage0"]
+CONFIG_PATH = ROOT / "verifier.json"
+if not CONFIG_PATH.exists():
+    CONFIG_PATH = Path("/root/app/verifier.json")
+CFG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))["stage0"]
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .add_local_dir(ROOT / "ref", "/root/app/ref")

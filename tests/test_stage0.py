@@ -334,6 +334,8 @@ class Stage0Tests(unittest.TestCase):
         self.assertEqual(quote_status, 402)
         self.assertEqual(quote["amount_cents"], 50)
         self.assertEqual(lemmas, {})
+        self.assertEqual(app.get_metrics()[2]["collected_cents"], 0)
+        self.assertEqual(app.get_metrics()[2]["paid_checks"], 0)
 
         retry_status, _, retry = app.post_checks(
             verifier.canonical_json(body),
@@ -342,6 +344,8 @@ class Stage0Tests(unittest.TestCase):
         self.assertEqual(retry_status, 202)
         self.assertEqual(store[f"job:{retry['job_id']}"]["result"]["verdict"], "verified")
         self.assertEqual(lemmas, entries)
+        self.assertEqual(app.get_metrics()[2]["collected_cents"], 50)
+        self.assertEqual(app.get_metrics()[2]["paid_checks"], 1)
 
         repeat_status, repeat_headers, repeat = app.post_checks(
             verifier.canonical_json(body), {}
@@ -405,12 +409,15 @@ class Stage0Tests(unittest.TestCase):
                 if status == 402:
                     self.assertEqual(response["amount_cents"], expected_amount)
                     self.assertEqual(stripe.create_calls[0]["amount"], expected_amount)
+                    self.assertEqual(store.get("metric:waived_cents", 0), 0)
                 else:
                     check_status, _, check = app.get_check(response["job_id"])
                     self.assertEqual(check_status, 200)
                     self.assertEqual(check["result"]["cache_hits"], 2)
                     self.assertEqual(check["result"]["unmatched_delta_nodes"], 1)
                     self.assertEqual(stripe.create_calls, [])
+                    self.assertEqual(store["metric:waived_cents"], 1)
+                    self.assertEqual(store.get("metric:collected_cents", 0), 0)
 
         app = server.Stage0App(
             {},
@@ -527,9 +534,13 @@ class Stage0Tests(unittest.TestCase):
                 verifier.canonical_json(different), headers
             )
         self.assertEqual(first_status, 202)
+        first_metrics = app.get_metrics()[2]
+        self.assertEqual(first_metrics["collected_cents"], amount)
+        self.assertEqual(first_metrics["paid_checks"], 1)
         self.assertEqual(replay_status, 202)
         self.assertEqual(first_headers["Location"], replay_headers["Location"])
         self.assertEqual(first_body["job_id"], replay_body["job_id"])
+        self.assertEqual(app.get_metrics()[2], first_metrics)
         self.assertEqual(conflict_status, 409)
         self.assertEqual(conflict["error"], "checkout_session_conflict")
 
@@ -538,7 +549,8 @@ class Stage0Tests(unittest.TestCase):
         body.pop("cache")
         entries = server.lemma_entries(body["request"])
         stripe = FakeStripe()
-        app = server.Stage0App({}, stripe, test_config(), entries)
+        store: dict = {}
+        app = server.Stage0App(store, stripe, test_config(), entries)
         status, headers, response = app.post_checks(
             verifier.canonical_json(body), {}
         )
@@ -548,6 +560,15 @@ class Stage0Tests(unittest.TestCase):
         self.assertEqual(stored_status, 200)
         self.assertGreater(stored["result"]["cache_hits"], 0)
         self.assertEqual(stored["result"]["unmatched_delta_nodes"], 0)
+        self.assertEqual(
+            app.get_metrics()[2],
+            {
+                "waived_cents": 0,
+                "collected_cents": 0,
+                "paid_checks": 0,
+                "price_alarm": False,
+            },
+        )
         self.assertEqual(stripe.create_calls, [])
         self.assertEqual(stripe.retrieve_calls, [])
 
@@ -624,6 +645,34 @@ class Stage0Tests(unittest.TestCase):
                     with self.subTest(path=path.name, module=module):
                         self.assertIn(module.split(".")[0], allowed)
 
+    def test_modal_config_fallback_matches_image_target(self) -> None:
+        modal_path = ROOT / "stage0" / "modal_app.py"
+        tree = ast.parse(modal_path.read_text(encoding="utf-8"))
+        add_local_file = next(
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "add_local_file"
+        )
+        image_config_path = ast.literal_eval(add_local_file.args[1])
+        config_guard = next(
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.If)
+            and ast.unparse(node.test) == "not CONFIG_PATH.exists()"
+        )
+        fallback = next(
+            node
+            for node in config_guard.body
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "CONFIG_PATH"
+                for target in node.targets
+            )
+        )
+        self.assertEqual(ast.literal_eval(fallback.value.args[0]), image_config_path)
+
     def test_paid_success_worker_validates_and_escapes_session_id(self) -> None:
         worker = (ROOT / "stage0" / "paid" / "worker.js").read_text(
             encoding="utf-8"
@@ -637,7 +686,8 @@ class Stage0Tests(unittest.TestCase):
         digest = server.request_digest(body)
         amount = max(result["unmatched_delta_nodes"], 50)
         stripe = FakeStripe(paid_session(digest, amount))
-        app = server.Stage0App({}, stripe, test_config())
+        store = {"metric:waived_cents": 100}
+        app = server.Stage0App(store, stripe, test_config())
         ready = threading.Event()
         server_holder = {}
 
@@ -670,6 +720,18 @@ class Stage0Tests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 check = json.loads(response.read())
             self.assertEqual(check["result"], result)
+            with urllib.request.urlopen(f"{base_url}/metrics", timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                metrics = json.loads(response.read())
+            self.assertEqual(
+                metrics,
+                {
+                    "waived_cents": 100,
+                    "collected_cents": amount,
+                    "paid_checks": 1,
+                    "price_alarm": True,
+                },
+            )
             with self.assertRaises(urllib.error.HTTPError) as missing:
                 urllib.request.urlopen(f"{base_url}/missing", timeout=5)
             self.assertEqual(missing.exception.code, 404)

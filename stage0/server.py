@@ -210,28 +210,36 @@ class Stage0App:
             rss_mb=self.config["max_rss_mb"],
         )
 
-    def quote_cents(self, result: dict[str, Any], mode: str) -> int:
+    def quote(self, result: dict[str, Any], mode: str) -> tuple[int, int]:
         if mode == "confirm_binding" and result.get("status") == "bound":
-            return self.config["confirm_binding_cents"]
+            return self.config["confirm_binding_cents"], 0
         nodes = result.get("unmatched_delta_nodes", 0)
         hits = result.get("cache_hits", 0)
         if nodes == 0:
-            return 0
+            return 0, 0
         price = self.config.get("price_cents_per_delta_node")
         if price is None:
             raise ValueError("pricing is not configured")
         minimum = self.config["min_charge_cents"]
         raw = nodes * price
         if hits == 0:
-            return max(raw, minimum)
+            return max(raw, minimum), 0
         if raw >= minimum:
-            return raw
+            return raw, 0
         policy = self.config["below_stripe_minimum"]
         if policy == "waive":
-            return 0
+            return 0, raw if raw > 0 else 0
         if policy == "floor":
-            return minimum
+            return minimum, 0
         raise ValueError("below_stripe_minimum must be waive or floor")
+
+    def _bump(self, key: str, n: int) -> None:
+        current = self.store[key] if key in self.store else 0
+        self.store[key] = current + n
+
+    def _metric(self, name: str) -> int:
+        key = f"metric:{name}"
+        return self.store[key] if key in self.store else 0
 
     def _store_verified_lemmas(
         self, body: dict[str, Any], result: dict[str, Any]
@@ -337,6 +345,8 @@ class Stage0App:
                 "result": result,
             }
             self.store[session_key] = job_id
+            self._bump("metric:collected_cents", session["amount_total"])
+            self._bump("metric:paid_checks", 1)
             self._store_verified_lemmas(body, result)
             return self._response(
                 202, {"job_id": job_id}, {"Location": f"/checks/{job_id}"}
@@ -354,7 +364,7 @@ class Stage0App:
                 ),
             )
         try:
-            amount = self.quote_cents(result, body["mode"])
+            amount, waived = self.quote(result, body["mode"])
         except ValueError:
             return self._response(503, {"error": "pricing_not_configured"})
 
@@ -363,6 +373,8 @@ class Stage0App:
                 {"request_digest": digest, "settlement": "free"}
             )
             self.store[f"job:{job_id}"] = {"request_digest": digest, "result": result}
+            if waived:
+                self._bump("metric:waived_cents", waived)
             self._store_verified_lemmas(body, result)
             return self._response(
                 202, {"job_id": job_id}, {"Location": f"/checks/{job_id}"}
@@ -440,6 +452,19 @@ class Stage0App:
             },
         )
 
+    def get_metrics(self) -> tuple[int, dict[str, str], dict[str, Any]]:
+        waived = self._metric("waived_cents")
+        collected = self._metric("collected_cents")
+        return self._response(
+            200,
+            {
+                "waived_cents": waived,
+                "collected_cents": collected,
+                "paid_checks": self._metric("paid_checks"),
+                "price_alarm": waived > collected,
+            },
+        )
+
 
 def app_from_env(store: Any, lemmas: Any) -> Stage0App:
     secret_key = os.environ.get("STRIPE_SECRET_KEY")
@@ -506,6 +531,10 @@ def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
             self._send_json(status, headers, json_body)
 
         def do_GET(self) -> None:
+            if self.path == "/metrics":
+                status, headers, json_body = app.get_metrics()
+                self._send_json(status, headers, json_body)
+                return
             prefix = "/checks/"
             job_id = self.path[len(prefix) :] if self.path.startswith(prefix) else ""
             if not re.fullmatch(r"[0-9a-f]{64}", job_id):

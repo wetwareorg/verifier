@@ -41,6 +41,7 @@ Stage 0 serves deterministic CPU checks on usage-priced Modal workers behind an 
 5. The retry supplies `X-Stripe-Checkout-Session`. Settlement requires a paid, complete session whose metadata digest and client reference match, whose currency is configured, and whose total equals the amount in metadata and meets the Stripe minimum. The quoted amount is not recalculated if the lemma cache has grown. Accepted sessions map idempotently to one job.
 6. Accepted work is run against the current server cache, stored, and returned as `202` with `Location: /checks/{job_id}`. `GET /checks/{job_id}` returns the stored request digest and deterministic kernel result.
 7. The worker applies subprocess `RLIMIT_AS`, `RLIMIT_CPU`, and a wall timeout; failures become the non-billable `resource_limit` refusal and are never reported as `refuted`. Stage 0 is CPU-only (`gpu: none`); the implementation is in `stage0/`, outside the deterministic kernel.
+8. `GET /metrics` tracks waived cents separately from collected cents as a counter, not revenue; `price_alarm` is true when waived cents exceed collected cents, signaling that the node price is wrong.
 
 ## Stage-0 Capital Gate (`K6`)
 
