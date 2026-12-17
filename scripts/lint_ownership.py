@@ -15,6 +15,8 @@ def main() -> int:
         + sorted((ROOT / "skills").glob("*.md"))
         + sorted((ROOT / "systems").glob("*.md"))
         + sorted((ROOT / "ooc").glob("*.og"))
+        + [ROOT / "lean" / "AUDIT.md"]
+        + [ROOT / "lean" / "AUDIT.md"]
     )
     violations: list[str] = []
     for path in paths:
