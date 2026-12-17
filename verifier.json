@@ -56,6 +56,33 @@
     "below_stripe_minimum": "waive",
     "settlement": "stripe_checkout_session",
     "stripe_api_version": "2026-11-18.endive",
+    "public_origin": "https://getwetware.xyz",
+    "x402": {
+      "version": 2,
+      "scheme": "exact",
+      "facilitator_url": "https://facilitator.payai.network",
+      "max_timeout_seconds": 300,
+      "networks": [
+        {
+          "network": "eip155:8453",
+          "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "asset_name": "USDC",
+          "decimals": 6,
+          "pay_to": "0x88A177F34a005B25Cd52D76b1Cc1440E66069F9c",
+          "extra": {
+            "name": "USD Coin",
+            "version": "2"
+          }
+        },
+        {
+          "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+          "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "asset_name": "USDC",
+          "decimals": 6,
+          "pay_to": "CMh6Hc5koFPgoqh9zPqw9svfYKqyU1enyATdNXG4gbj5"
+        }
+      ]
+    },
     "revenue_gate_repeat_paid_checks": 1000,
     "revenue_gate_repeat_buyers": 10
   },

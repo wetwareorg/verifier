@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "xyz.getwetware/verifier",
+  "title": "Wetware Verifier",
+  "description": "Deterministic CPU verifier for agents: pre-commit allow-only grant gating, multi-view artifact coherence, content-hashed proof-delta reuse, and verdict binding. Pay via x402 USDC (Base/Solana) or card.",
+  "version": "1.0.0",
+  "websiteUrl": "https://getwetware.xyz/checks",
+  "repository": {
+    "url": "https://github.com/wetwareorg/verifier",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://getwetware.xyz/checks/mcp"
+    }
+  ]
+}
