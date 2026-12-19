@@ -13,7 +13,7 @@ Read [`DISCLAIMER`](DISCLAIMER) first. On any conflict between files, [`docs/fol
 - **CPU (`verifier`, the judge):** Runs exact scalar compilation (`Lean 4.35` + stdlib Python reference, zero floats, content-addressed delta cache) over a pinned model `M_t`.
 - **GPU / TPU (hypothesis miners):** Explore exponential search spaces and propose untrusted candidate specs/proofs; CPU kills 99% of contradictory or drifted proposals cheap before downstream spend.
 - **ASIC / FPGA / ZK (exact-primitive provers):** Accelerate hash, SAT/SMT, and NTT/MSM execution proofs over deterministic CPU traces.
-- **Physics Miners (`reactor`, empirical probes):** Spend real energy on matter behind a local fail-closed exact-rational safety membrane, returning hardware-attested `[lo, hi]` and `<= 1 bit` surprise updates (`M_t -> M_{t+1}`).
+- **Physics Miners (empirical probes, count 3):** `ROBOTS` (human scale), `ROCKETS` (superhuman scale), and `REACTORS` (subhuman scale) spend energy on matter behind a one-way membrane and return hardware-attested `[lo, hi]` plus `<= 1 bit` surprise updates (`M_t -> M_{t+1}`). Any flagship vertical, including [`wetwareorg/reactor`](https://github.com/wetwareorg/reactor), stays a ring-fenced supplier on that same membrane.
 
 ## Core Primitive
 
