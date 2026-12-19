@@ -751,7 +751,7 @@ def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
             for name, value in headers.items():
                 self.send_header(name, value)
             self.end_headers()
-            if payload:
+            if payload and self.command != "HEAD":
                 self.wfile.write(payload)
 
         def _send_json(
@@ -788,10 +788,20 @@ def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
 
         def do_OPTIONS(self) -> None:
             path = urllib.parse.urlsplit(self.path).path
-            if path == "/checks/mcp":
+            if path in (
+                "/checks",
+                "/checks/mcp",
+                "/checks/openapi.json",
+                "/checks/bot.txt",
+                "/checks/.well-known/x402",
+                "/.well-known/x402",
+            ):
                 self._send_bytes(204, dict(mcp.MCP_CORS_HEADERS), b"")
                 return
             self._not_found()
+
+        def do_HEAD(self) -> None:
+            self.do_GET()
 
         def do_POST(self) -> None:
             path = urllib.parse.urlsplit(self.path).path
@@ -854,6 +864,16 @@ def make_handler(app: Stage0App) -> type[BaseHTTPRequestHandler]:
                 return
             if path in ("/.well-known/x402", "/checks/.well-known/x402"):
                 self._send_json(200, {}, discovery.well_known_x402(app.config))
+                return
+            if path == "/checks/mcp":
+                self._send_json(
+                    405,
+                    {**mcp.MCP_CORS_HEADERS, "Allow": "POST, OPTIONS"},
+                    {
+                        "error": "method_not_allowed",
+                        "message": "POST JSON-RPC 2.0 to /checks/mcp",
+                    },
+                )
                 return
             if path == "/metrics":
                 status, headers, json_body = app.get_metrics()

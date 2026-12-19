@@ -1041,6 +1041,26 @@ class Stage0X402AndDiscoveryTests(unittest.TestCase):
                 self.assertEqual(resp.status, 204)
                 self.assertEqual(resp.headers["Access-Control-Allow-Origin"], "*")
 
+            # HEAD liveness probes & OPTIONS on /checks and discovery endpoints
+            for path in ("/checks", "/checks/openapi.json", "/checks/bot.txt", "/.well-known/x402"):
+                head_req = urllib.request.Request(f"{base}{path}", method="HEAD")
+                with urllib.request.urlopen(head_req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertEqual(resp.read(), b"")
+            opt_checks = urllib.request.Request(f"{base}/checks", method="OPTIONS")
+            with urllib.request.urlopen(opt_checks, timeout=5) as resp:
+                self.assertEqual(resp.status, 204)
+                self.assertEqual(resp.headers["Access-Control-Allow-Origin"], "*")
+
+            # GET and HEAD on /checks/mcp return 405 Method Not Allowed (Streamable HTTP MCP)
+            for method in ("GET", "HEAD"):
+                mcp_bad = urllib.request.Request(f"{base}/checks/mcp", method=method)
+                with self.assertRaises(urllib.error.HTTPError) as exc:
+                    urllib.request.urlopen(mcp_bad, timeout=5)
+                self.assertEqual(exc.exception.code, 405)
+                self.assertEqual(exc.exception.headers["Allow"], "POST, OPTIONS")
+                exc.exception.close()
+
             def mcp_call(payload: dict) -> dict:
                 req = urllib.request.Request(
                     f"{base}/checks/mcp",
