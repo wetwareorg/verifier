@@ -1,19 +1,24 @@
 # verifier
 
-Wetware **all-in verification** core (`FOCUS 1.0`): horizontal, domain-agnostic (`--WLOG`) deterministic CPU verification across the computing chain (`CPU -> GPU/TPU -> ASIC/FPGA/ZK -> Physics Miners`), with [`wetwareorg/reactor`](https://github.com/wetwareorg/reactor) as the companion physical reality miner behind a fail-closed membrane.
+Deterministic CPU lock and audit kernel for **Wetware** — a hardware company building physical probes on the **`REACTORS`** vertical ([`wetwareorg/reactor`](https://github.com/wetwareorg/reactor)).
 
 `"Does this artifact follow from pinned laws / replay its trace?" == CPU COMPILATION`
 
-Live endpoint: `https://getwetware.xyz/` (`/checks`, `/checks/mcp`, `/checks/openapi.json`, `/checks/bot.txt`).
+Live endpoint (lock & audit surface, not the product): `https://getwetware.xyz/` (`/checks`, `/checks/mcp`, `/checks/openapi.json`, `/checks/bot.txt`).
 
 Read [`DISCLAIMER`](DISCLAIMER) first. On any conflict between files, [`docs/follow-agent-contract.md`](docs/follow-agent-contract.md) governs. Start navigation at [`docs/read-repository.md`](docs/read-repository.md) or traverse the machine index at [`ooc/verifier.og`](ooc/verifier.og).
 
-## Computing Chain (`CPU -> Miners`)
+## Physics & Business Role (`WET-189`)
 
-- **CPU (`verifier`, the judge):** Runs exact scalar compilation (`Lean 4.35` + stdlib Python reference, zero floats, content-addressed delta cache) over a pinned model `M_t`.
-- **GPU / TPU (hypothesis miners):** Explore exponential search spaces and propose untrusted candidate specs/proofs; CPU kills 99% of contradictory or drifted proposals cheap before downstream spend.
+- **Physics:** A closed computer cannot create a new empirical bit beyond its pinned model `M_t`. Physical reality is mined across **three symmetric probe classes** (`ROBOTS` human / bounded-workspace contact, `ROCKETS` superhuman / uncontained high-energy or remote, `REACTORS` subhuman / contained-vessel statistical) — together the technical fulfillment of a von Neumann probe. Each class crosses the same one-way deterministic membrane (`[lo, hi]` exact rationals, append-only trace, `<= 1 bit` verdict); kernel checks (`V1–V13`) never drive hardware (`procedure` Ax.9), never grade Wetware's own lab (`self_verdict`), and do not attest upstream sensors or calibration.
+- **Business:** Wetware sells real physical runs and validated `[lo, hi]` data from vessels — starting with one `REACTORS` bench (water trace before culture; no fleet before a paid run). `verifier` is the open, horizontal CPU lock and audit layer; any probe vertical keeps separate books across the same public membrane (`systems/probe-boundary.md`).
+
+## Computing Chain (`CPU -> Probes`)
+
+- **CPU (`verifier`, the lock & judge):** Runs exact scalar compilation (`Lean 4.35` + stdlib Python reference, zero floats, content-addressed delta cache) over a pinned model `M_t`.
+- **GPU / TPU (hypothesis miners):** Explore exponential search spaces and propose untrusted candidate specs/proofs; CPU kills contradictory or drifted proposals cheap before physical spend.
 - **ASIC / FPGA / ZK (exact-primitive provers):** Accelerate hash, SAT/SMT, and NTT/MSM execution proofs over deterministic CPU traces.
-- **Physics Miners (empirical probes, count 3):** `ROBOTS` (human scale), `ROCKETS` (superhuman scale), and `REACTORS` (subhuman scale) spend energy on matter behind a one-way membrane and return hardware-attested `[lo, hi]` plus `<= 1 bit` surprise updates (`M_t -> M_{t+1}`). Any flagship vertical, including [`wetwareorg/reactor`](https://github.com/wetwareorg/reactor), stays a ring-fenced supplier on that same membrane.
+- **Physical Probes (count 3, pinned in `verifier.json`):** `ROBOTS` (`bounded_workspace_contact`), `ROCKETS` (`uncontained_high_energy_remote`), and `REACTORS` (`contained_vessel_statistical`, Wetware's beachhead vertical) spend real energy on matter and return quantized `[lo, hi]` surprise updates (`M_t -> M_{t+1}`). See [`systems/probe-boundary.md`](systems/probe-boundary.md).
 
 ## Core Primitive
 
