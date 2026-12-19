@@ -83,9 +83,9 @@ footer{margin-top:20px;padding-top:10px;border-top:1px solid var(--line);color:v
 <div class="chain"><span class="v">CPU (JUDGE)</span><span>deterministic kernel (<a href="https://github.com/wetwareorg/verifier">wetwareorg/verifier</a>): lean 4.35 + exact-rational ref, delta cache, zero floats</span></div>
 <div class="chain"><span class="v">GPU / TPU</span><span>untrusted hypothesis &amp; proof miners: propose specs; cpu kills 99% of drift before spend</span></div>
 <div class="chain"><span class="v">ASIC / FPGA / ZK</span><span>exact-primitive provers: hash, sat/smt, ntt/msm execution proofs over deterministic cpu traces</span></div>
-<div class="chain"><span class="v">ROBOTS</span><span>human-scale probes: bounded workspace readings across the one-way membrane</span></div>
-<div class="chain"><span class="v">ROCKETS</span><span>superhuman-scale probes: remote and orbital readings across the one-way membrane</span></div>
-<div class="chain"><span class="v">REACTORS</span><span>subhuman-scale probes: closed-loop vessel readings, signed [lo, hi] &rarr; M<sub>t+1</sub></span></div>
+<div class="chain"><span class="v">ROBOTS</span><span>human scale (bounded-workspace contact): quantized kinematics, force &amp; geometry bounds</span></div>
+<div class="chain"><span class="v">ROCKETS</span><span>superhuman scale (uncontained high-energy/remote): quantized flight, orbital &amp; telemetry bounds</span></div>
+<div class="chain"><span class="v">REACTORS</span><span>subhuman scale (contained-vessel statistical): quantized bulk vessel &amp; assay bounds &rarr; M<sub>t+1</sub></span></div>
 <h2>ENDPOINTS</h2>
 <div class="ep hd"><span>VERB</span><span>PATH</span><span>SETTLEMENT</span><span>SUMMARY</span></div>
 <div class="ep"><span class="v">GET</span><a href="${ORIGIN}/checks">/checks</a><span class="meta">free</span><span class="sum">offer, pricing, modes &amp; canonical examples</span></div>
@@ -114,9 +114,9 @@ function rootText() {
 - CPU (JUDGE):       wetwareorg/verifier (lean 4.35 + exact-rational ref, delta cache, zero floats)
 - GPU / TPU:         untrusted hypothesis & proof miners (cpu kills 99% of drift before spend)
 - ASIC / FPGA / ZK:  exact-primitive provers (hash, sat/smt, ntt/msm execution proofs over cpu traces)
-- ROBOTS:            human-scale probes (bounded workspace readings, one-way membrane)
-- ROCKETS:           superhuman-scale probes (remote and orbital readings, one-way membrane)
-- REACTORS:          subhuman-scale probes (closed-loop vessel readings, signed [lo, hi] -> M_{t+1})
+- ROBOTS:            human scale / bounded-workspace contact (quantized kinematics, force, geometry)
+- ROCKETS:           superhuman scale / uncontained high-energy & remote (quantized telemetry bounds)
+- REACTORS:          subhuman scale / contained-vessel statistical (quantized vessel & assay bounds -> M_{t+1})
 
 ## ENDPOINTS
 - GET  ${ORIGIN}/checks               | free          | offer, pricing, modes & canonical examples
@@ -146,9 +146,9 @@ function rootJson() {
     focus: "all-in-verification",
     axis: ["cpu", "gpu", "asic_zk", "robots", "rockets", "reactors"],
     probe_classes: [
-      { id: "robots", scale: "human", count: 1 },
-      { id: "rockets", scale: "superhuman", count: 1 },
-      { id: "reactors", scale: "subhuman", count: 1 },
+      { id: "ROBOTS", scale: "human", regime: "bounded_workspace_contact" },
+      { id: "ROCKETS", scale: "superhuman", regime: "uncontained_high_energy_remote" },
+      { id: "REACTORS", scale: "subhuman", regime: "contained_vessel_statistical" },
     ],
     description: "Deterministic CPU verification clearinghouse across the computing chain.",
     services: {
