@@ -45,7 +45,7 @@ function rootHtml() {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>wetware — deterministic verification</title>
-<meta name="description" content="Wetware all-in verification clearinghouse: CPU -> GPU -> ASIC/ZK -> physics miners at getwetware.xyz/checks.">
+<meta name="description" content="Wetware all-in verification clearinghouse: CPU -> GPU -> ASIC/ZK -> ROBOTS, ROCKETS, REACTORS at getwetware.xyz/checks.">
 <link rel="canonical" href="${ORIGIN}/">
 <link rel="alternate" type="text/markdown" href="${ORIGIN}/llms.txt">
 <link rel="alternate" type="application/json" href="${ORIGIN}/.well-known/x402">
@@ -78,12 +78,14 @@ footer{margin-top:20px;padding-top:10px;border-top:1px solid var(--line);color:v
 </head>
 <body>
 <div class="top"><span><strong>WETWARE(1)</strong> <span class="dim">getwetware.xyz</span></span><span class="dim">ALL-IN VERIFICATION · HTTP/1.1 · MCP · x402</span></div>
-<p style="margin:0 0 4px">deterministic cpu verification across the computing chain <span class="dim">— cpu &rarr; gpu &rarr; asic/zk &rarr; physics miners</span></p>
+<p style="margin:0 0 4px">deterministic cpu verification across the computing chain <span class="dim">— cpu &rarr; gpu &rarr; asic/zk &rarr; robots &middot; rockets &middot; reactors</span></p>
 <h2>COMPUTING CHAIN</h2>
 <div class="chain"><span class="v">CPU (JUDGE)</span><span>deterministic kernel (<a href="https://github.com/wetwareorg/verifier">wetwareorg/verifier</a>): lean 4.35 + exact-rational ref, delta cache, zero floats</span></div>
 <div class="chain"><span class="v">GPU / TPU</span><span>untrusted hypothesis &amp; proof miners: propose specs; cpu kills 99% of drift before spend</span></div>
 <div class="chain"><span class="v">ASIC / FPGA / ZK</span><span>exact-primitive provers: hash, sat/smt, ntt/msm execution proofs over deterministic cpu traces</span></div>
-<div class="chain"><span class="v">PHYSICS MINERS</span><span>closed-loop hardware probes (wetwareorg/reactor): fail-closed membrane, signed [lo, hi] &rarr; M<sub>t+1</sub></span></div>
+<div class="chain"><span class="v">ROBOTS</span><span>human-scale probes: bounded workspace readings across the one-way membrane</span></div>
+<div class="chain"><span class="v">ROCKETS</span><span>superhuman-scale probes: remote and orbital readings across the one-way membrane</span></div>
+<div class="chain"><span class="v">REACTORS</span><span>subhuman-scale probes: closed-loop vessel readings, signed [lo, hi] &rarr; M<sub>t+1</sub></span></div>
 <h2>ENDPOINTS</h2>
 <div class="ep hd"><span>VERB</span><span>PATH</span><span>SETTLEMENT</span><span>SUMMARY</span></div>
 <div class="ep"><span class="v">GET</span><a href="${ORIGIN}/checks">/checks</a><span class="meta">free</span><span class="sum">offer, pricing, modes &amp; canonical examples</span></div>
@@ -106,13 +108,15 @@ curl -s ${ORIGIN}/checks/openapi.json       <span class="dim"># openapi 3.1 cont
 
 function rootText() {
   return `# WETWARE(1) — ${ORIGIN}
-# all-in verification: cpu -> gpu -> asic/zk -> physics miners
+# all-in verification: cpu -> gpu -> asic/zk -> robots, rockets, reactors
 
 ## COMPUTING CHAIN
 - CPU (JUDGE):       wetwareorg/verifier (lean 4.35 + exact-rational ref, delta cache, zero floats)
 - GPU / TPU:         untrusted hypothesis & proof miners (cpu kills 99% of drift before spend)
 - ASIC / FPGA / ZK:  exact-primitive provers (hash, sat/smt, ntt/msm execution proofs over cpu traces)
-- PHYSICS MINERS:    wetwareorg/reactor (fail-closed safety membrane, signed [lo, hi] -> M_{t+1})
+- ROBOTS:            human-scale probes (bounded workspace readings, one-way membrane)
+- ROCKETS:           superhuman-scale probes (remote and orbital readings, one-way membrane)
+- REACTORS:          subhuman-scale probes (closed-loop vessel readings, signed [lo, hi] -> M_{t+1})
 
 ## ENDPOINTS
 - GET  ${ORIGIN}/checks               | free          | offer, pricing, modes & canonical examples
@@ -140,7 +144,12 @@ function rootJson() {
     name: "Wetware",
     origin: ORIGIN,
     focus: "all-in-verification",
-    axis: ["cpu", "gpu", "asic_zk", "physics_miners"],
+    axis: ["cpu", "gpu", "asic_zk", "robots", "rockets", "reactors"],
+    probe_classes: [
+      { id: "robots", scale: "human", count: 1 },
+      { id: "rockets", scale: "superhuman", count: 1 },
+      { id: "reactors", scale: "subhuman", count: 1 },
+    ],
     description: "Deterministic CPU verification clearinghouse across the computing chain.",
     services: {
       checks: {
@@ -211,7 +220,7 @@ function agentCard() {
   return {
     name: "Wetware Verifier",
     description:
-      "Deterministic CPU verification clearinghouse across the computing chain (CPU -> GPU -> ASIC/ZK -> Physics Miners).",
+      "Deterministic CPU verification clearinghouse across the computing chain (CPU -> GPU -> ASIC/ZK -> ROBOTS, ROCKETS, REACTORS).",
     url: `${ORIGIN}/checks`,
     services: [
       {
@@ -231,7 +240,7 @@ function agentCard() {
 function llmsTxt() {
   return `# Wetware Verifier (${ORIGIN})
 
-> Deterministic CPU verification clearinghouse across the computing chain (CPU -> GPU -> ASIC/ZK -> Physics Miners).
+> Deterministic CPU verification clearinghouse across the computing chain (CPU -> GPU -> ASIC/ZK -> ROBOTS, ROCKETS, REACTORS).
 
 ## Endpoints
 - [Offer & Examples](${ORIGIN}/checks): pricing, modes (\`gate_action\`, \`verify_artifact\`, \`confirm_binding\`), canonical payloads

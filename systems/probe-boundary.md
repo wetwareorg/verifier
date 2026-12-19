@@ -37,3 +37,13 @@
 
 - **Stage 0–1:** Ship only the horizontal CPU verifier on metered Modal CPU (zero hardware capex, open to all third-party probes).
 - **Stage 2+ (optional):** Any flagship probe vertical (e.g., a sister Thinking Reactor) operates as a separate legal entity and P&L purchasing checks over the exact same public membrane and outer `402` API as any third party.
+
+## Probe Classes
+
+The membrane admits exactly three probe classes. Scale names the observation, not a preferred vendor.
+
+| Class | Scale | Observation |
+| --- | --- | --- |
+| `ROBOTS` | human | bounded workspace readings |
+| `ROCKETS` | superhuman | remote or orbital readings |
+| `REACTORS` | subhuman | closed-loop vessel readings |
