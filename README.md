@@ -1,24 +1,23 @@
 # verifier
 
-Deterministic CPU lock and audit kernel for **Wetware** — a hardware company building physical probes on the **`REACTORS`** vertical ([`wetwareorg/reactor`](https://github.com/wetwareorg/reactor)).
+CPU lock for Wetware. The company is one rented `REACTORS` vessel ([`wetwareorg/reactor`](https://github.com/wetwareorg/reactor)). This repo does not start the pump and does not sell the run.
 
 `"Does this artifact follow from pinned laws / replay its trace?" == CPU COMPILATION`
 
-Live endpoint (lock & audit surface, not the product): `https://getwetware.xyz/` (`/checks`, `/checks/mcp`, `/checks/openapi.json`, `/checks/bot.txt`).
+Live lock: `https://getwetware.xyz/` (`/checks`, `/checks/mcp`, `/checks/openapi.json`, `/checks/bot.txt`). Not the product.
 
-Read [`DISCLAIMER`](DISCLAIMER) first. On any conflict between files, [`docs/follow-agent-contract.md`](docs/follow-agent-contract.md) governs. Start navigation at [`docs/read-repository.md`](docs/read-repository.md) or traverse the machine index at [`ooc/verifier.og`](ooc/verifier.og).
+Read [`DISCLAIMER`](DISCLAIMER) first. On conflict, [`docs/follow-agent-contract.md`](docs/follow-agent-contract.md) governs. Router: [`docs/read-repository.md`](docs/read-repository.md). Index: [`ooc/verifier.og`](ooc/verifier.og).
 
-## Physics & Business Role (`WET-189`)
+## Role
 
-- **Physics:** A closed computer cannot create a new empirical bit beyond its pinned model `M_t`. Physical reality is mined across **three symmetric probe classes** (`ROBOTS` human / bounded-workspace contact, `ROCKETS` superhuman / uncontained high-energy or remote, `REACTORS` subhuman / contained-vessel statistical) — together the technical fulfillment of a von Neumann probe. Each class crosses the same one-way deterministic membrane (`[lo, hi]` exact rationals, append-only trace, `<= 1 bit` verdict); kernel checks (`V1–V13`) never drive hardware (`procedure` Ax.9), never grade Wetware's own lab (`self_verdict`), and do not attest upstream sensors or calibration.
-- **Business:** Wetware sells real physical runs and validated `[lo, hi]` data from vessels — starting with one `REACTORS` bench (water trace before culture; no fleet before a paid run). `verifier` is the open, horizontal CPU lock and audit layer; any probe vertical keeps separate books across the same public membrane (`systems/probe-boundary.md`).
+No new bit without a shot. Three classes, one membrane: `ROBOTS` place, `ROCKETS` cross, `REACTORS` copy matter. Exact rational `[lo, hi]`, append-only trace, `<= 1 bit`. `V1–V13` do not drive hardware (`procedure` Ax.9), do not grade Wetware's lab (`self_verdict`), and do not attest the sensor. The asset is `(spec, condition) -> signed [lo, hi]`. It lives in `reactor`. See [`systems/probe-boundary.md`](systems/probe-boundary.md).
 
-## Computing Chain (`CPU -> Probes`)
+## Chain
 
-- **CPU (`verifier`, the lock & judge):** Runs exact scalar compilation (`Lean 4.35` + stdlib Python reference, zero floats, content-addressed delta cache) over a pinned model `M_t`.
-- **GPU / TPU (hypothesis miners):** Explore exponential search spaces and propose untrusted candidate specs/proofs; CPU kills contradictory or drifted proposals cheap before physical spend.
-- **ASIC / FPGA / ZK (exact-primitive provers):** Accelerate hash, SAT/SMT, and NTT/MSM execution proofs over deterministic CPU traces.
-- **Physical Probes (count 3, pinned in `verifier.json`):** `ROBOTS` (`bounded_workspace_contact`), `ROCKETS` (`uncontained_high_energy_remote`), and `REACTORS` (`contained_vessel_statistical`, Wetware's beachhead vertical) spend real energy on matter and return quantized `[lo, hi]` surprise updates (`M_t -> M_{t+1}`). See [`systems/probe-boundary.md`](systems/probe-boundary.md).
+- **CPU:** `Lean 4.35` + stdlib reference, zero floats, content-addressed delta cache, over pinned `M_t`.
+- **GPU / TPU:** untrusted proposals. CPU kills drift before a shot.
+- **ASIC / FPGA / ZK:** hash, SAT/SMT, NTT/MSM proofs over CPU traces.
+- **Probes (3, pinned in `verifier.json`):** `ROBOTS` (`bounded_workspace_contact`), `ROCKETS` (`uncontained_high_energy_remote`), `REACTORS` (`contained_vessel_statistical`). Same membrane. No class is the judge.
 
 ## Core Primitive
 
@@ -28,10 +27,9 @@ Untrusted formalizers pay the expensive search (proposing specs and proofs). `ve
 root(R) -> coherence(v_1..v_k) /\ realizable(C_mfg, grant_cap, trace) -> {verified | refuted | refusal_code}
 ```
 
-- **Ideation (falsification sieve):** Kill multi-view drift (`CAD/PCB/BOM`, `panel.csv/SPEC`, `.pro/.gcode`, cart/cap/ledger) and pinned law/cap/tolerance violations for pennies as paid `refuted` checks before IRL spend.
-- **Handoff (consistency & binding):** Check unmatched content-hashed proof deltas (`FormalGen` reuse) and confirm cached verdicts still bind held artifacts under pinned model `M_t`.
-- **Whole-economy horizontal core:** Sector adapters (pharma/bio, hardware, energy/aerospace, software/agents, consumer/travel, finance/insurance, science/publishing, legal/public) stay strictly outside the normative kernel.
-- **Decoupled probes & metering:** Physical probes (`ROBOTS`, `ROCKETS`, `REACTORS`) remain separate upstream P&L suppliers across a one-way deterministic membrane (`procedure` Ax.6/9, `popper` §0 `self_verdict`); HTTP `402` metering lives strictly at the outer Stage-0 Modal envelope.
+- **Sieve:** kill drift and bound violations before a shot. A refusal is free.
+- **Bind:** unmatched delta only, under pinned `M_t`. A receipt is not a warranty of the vial.
+- **Outside the kernel:** sector adapters, HTTP `402`, and every probe. `ROBOTS` and `ROCKETS` stay upstream until `REACTORS` returns a trace a weight cannot invent.
 
 ## Repository Map
 
