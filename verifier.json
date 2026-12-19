@@ -11,6 +11,26 @@
     "verify_artifact",
     "confirm_binding"
   ],
+  "probe_classes": [
+    {
+      "id": "ROBOTS",
+      "scale": "human",
+      "regime": "bounded_workspace_contact",
+      "observation": "quantized kinematics, force, and geometry bounds"
+    },
+    {
+      "id": "ROCKETS",
+      "scale": "superhuman",
+      "regime": "uncontained_high_energy_remote",
+      "observation": "quantized flight, orbital, and wide-area telemetry bounds"
+    },
+    {
+      "id": "REACTORS",
+      "scale": "subhuman",
+      "regime": "contained_vessel_statistical",
+      "observation": "quantized bulk vessel and assay bounds"
+    }
+  ],
   "verdicts": [
     "verified",
     "refuted"

@@ -82,6 +82,30 @@ class SpecbaseInvariants(unittest.TestCase):
         body = "\n".join(line for line in lines if not line.startswith("checksum:"))
         self.assertEqual(hashlib.sha256(body.encode("utf-8")).hexdigest(), claimed)
 
+    def test_probe_classes_pinned_and_symmetric(self) -> None:
+        cfg = json.loads((ROOT / "verifier.json").read_text(encoding="utf-8"))
+        classes = cfg["probe_classes"]
+        self.assertEqual(len(classes), 3)
+        self.assertEqual([c["id"] for c in classes], ["ROBOTS", "ROCKETS", "REACTORS"])
+        self.assertEqual([c["scale"] for c in classes], ["human", "superhuman", "subhuman"])
+        boundary = (ROOT / "systems" / "probe-boundary.md").read_text(encoding="utf-8")
+        og = (ROOT / "ooc" / "verifier.og").read_text(encoding="utf-8")
+        proxy = (ROOT / "stage0" / "proxy" / "worker.js").read_text(encoding="utf-8")
+        for c in classes:
+            with self.subTest(probe_class=c["id"]):
+                self.assertIn(c["id"], boundary)
+                self.assertIn(c["regime"], boundary)
+                self.assertIn(c["id"].lower(), og)
+                self.assertIn(c["id"], proxy)
+                self.assertIn(c["regime"], proxy)
+        for token in (
+            "hardware_actuation_forbidden",
+            "self_verdict",
+            "bad_envelope",
+            "Upstream of the membrane",
+        ):
+            self.assertIn(token, boundary)
+
     def test_ownership_lint_passes(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "lint_ownership.py")],
