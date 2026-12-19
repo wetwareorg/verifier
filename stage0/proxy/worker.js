@@ -39,8 +39,18 @@ function isAllowed(method, pathname) {
   return false;
 }
 
+function isCacheableDiscovery(method, pathname) {
+  if (method !== "GET" && method !== "HEAD") return false;
+  return (
+    pathname === "/checks" ||
+    pathname === "/checks/openapi.json" ||
+    pathname === "/checks/bot.txt" ||
+    pathname === "/checks/.well-known/x402"
+  );
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, _env, ctx) {
     const url = new URL(request.url);
     const { method } = request;
     const { pathname } = url;
@@ -82,6 +92,35 @@ export default {
       });
     }
 
+    const cacheable = isCacheableDiscovery(method, pathname);
+    const cache = cacheable && typeof caches !== "undefined" ? caches.default : null;
+    const cacheKey = cacheable
+      ? new Request(url.origin + pathname + url.search, {
+          method: "GET",
+          headers: { Accept: request.headers.get("accept") || "*/*" },
+        })
+      : null;
+
+    if (cache && cacheKey) {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const hitHeaders = new Headers(hit.headers);
+        hitHeaders.set("X-Edge-Cache", "HIT");
+        if (method === "HEAD") {
+          return new Response(null, {
+            status: hit.status,
+            statusText: hit.statusText,
+            headers: hitHeaders,
+          });
+        }
+        return new Response(hit.body, {
+          status: hit.status,
+          statusText: hit.statusText,
+          headers: hitHeaders,
+        });
+      }
+    }
+
     const headers = new Headers();
     for (const name of FORWARDED) {
       const value = request.headers.get(name);
@@ -96,6 +135,36 @@ export default {
     }
     const upstream = await fetch(UPSTREAM + pathname + url.search, init);
     const responseHeaders = new Headers(upstream.headers);
+
+    if (cacheable && upstream.status === 200) {
+      responseHeaders.set("Cache-Control", "public, max-age=300, s-maxage=300");
+      responseHeaders.set("Vary", "Accept");
+      responseHeaders.set("X-Edge-Cache", "MISS");
+      const cacheableRes = new Response(upstream.body, {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: responseHeaders,
+      });
+      if (cache && cacheKey) {
+        const toStore = cacheableRes.clone();
+        const putPromise = cache.put(cacheKey, toStore);
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(putPromise);
+        } else {
+          await putPromise;
+        }
+      }
+      if (method === "HEAD") {
+        await cacheableRes.body?.cancel();
+        return new Response(null, {
+          status: cacheableRes.status,
+          statusText: cacheableRes.statusText,
+          headers: responseHeaders,
+        });
+      }
+      return cacheableRes;
+    }
+
     responseHeaders.set("Cache-Control", "no-store");
     if (method === "HEAD") {
       await upstream.body?.cancel();
