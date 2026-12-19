@@ -17,7 +17,7 @@
     "quantize raw analog observations into canonical [lo, hi] interval bounds before crossing the membrane",
     "forbid ACT from driving hardware (procedure Ax.9) and forbid self-verified lab runs (popper self_verdict)",
     "separate kernel checks (V1-V13) from upstream hardware attestation and sensor calibration",
-    "gate any sister probe vertical to Stage 2+ as a ring-fenced entity over the same public membrane and 402 API"
+    "gate a sister probe to later, on separate books, over the same public membrane"
   ],
   "check": ["V11"]
 }
@@ -37,8 +37,8 @@
 
 ## Vertical Sequencing Rule
 
-- **Stage 0–1:** Ship only the horizontal CPU verifier on metered Modal CPU (zero hardware capex, open to all third-party probes).
-- **Stage 2+ (optional):** Any flagship probe vertical (e.g., a sister Thinking Reactor) operates as a separate legal entity and P&L purchasing checks over the exact same public membrane and outer `402` API as any third party.
+- **Now:** one rented `REACTORS` vessel. Water trace before culture. No fleet before a paid trace. The judge does not start the pump and does not grade that lab.
+- **Later:** `ROBOTS` and `ROCKETS` stay upstream until that trace exists. A sister probe keeps separate books. It buys the same public membrane. It is not the judge.
 
 ## Probe Classes (`MCHU-103`: First Principles · Brute Fact · Abstraction)
 
