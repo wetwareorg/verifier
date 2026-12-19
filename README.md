@@ -1,10 +1,19 @@
 # verifier
 
-Horizontal, domain-agnostic (`--WLOG`) CPU verification SPECbase and deterministic reference for manufacturable goods and services.
+Wetware **all-in verification** core (`FOCUS 1.0`): horizontal, domain-agnostic (`--WLOG`) deterministic CPU verification across the computing chain (`CPU -> GPU/TPU -> ASIC/FPGA/ZK -> Physics Miners`), with [`wetwareorg/reactor`](https://github.com/wetwareorg/reactor) as the companion physical reality miner behind a fail-closed membrane.
 
 `"Does this artifact follow from pinned laws / replay its trace?" == CPU COMPILATION`
 
+Live endpoint: `https://getwetware.xyz/` (`/checks`, `/checks/mcp`, `/checks/openapi.json`, `/checks/bot.txt`).
+
 Read [`DISCLAIMER`](DISCLAIMER) first. On any conflict between files, [`docs/follow-agent-contract.md`](docs/follow-agent-contract.md) governs. Start navigation at [`docs/read-repository.md`](docs/read-repository.md) or traverse the machine index at [`ooc/verifier.og`](ooc/verifier.og).
+
+## Computing Chain (`CPU -> Miners`)
+
+- **CPU (`verifier`, the judge):** Runs exact scalar compilation (`Lean 4.35` + stdlib Python reference, zero floats, content-addressed delta cache) over a pinned model `M_t`.
+- **GPU / TPU (hypothesis miners):** Explore exponential search spaces and propose untrusted candidate specs/proofs; CPU kills 99% of contradictory or drifted proposals cheap before downstream spend.
+- **ASIC / FPGA / ZK (exact-primitive provers):** Accelerate hash, SAT/SMT, and NTT/MSM execution proofs over deterministic CPU traces.
+- **Physics Miners (`reactor`, empirical probes):** Spend real energy on matter behind a local fail-closed exact-rational safety membrane, returning hardware-attested `[lo, hi]` and `<= 1 bit` surprise updates (`M_t -> M_{t+1}`).
 
 ## Core Primitive
 
