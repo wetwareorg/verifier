@@ -9,7 +9,13 @@ const FORWARDED = [
   "mcp-session-id",
 ];
 const JOB_PATH = /^\/checks\/[0-9a-f]{64}$/;
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
 const CORS_HEADERS = {
+  ...SECURITY_HEADERS,
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
   "Access-Control-Allow-Headers":
@@ -72,10 +78,11 @@ export default {
       );
     }
 
-    if (!isAllowed(method, pathname)) {
+    if (/%(?:2e|2f|5c)/i.test(request.url) || pathname.includes("..") || !isAllowed(method, pathname)) {
       return new Response(method === "HEAD" ? null : '{"error":"not_found"}', {
         status: 404,
         headers: {
+          ...SECURITY_HEADERS,
           "Content-Type": "application/json",
           "Cache-Control": "no-store",
         },
@@ -135,6 +142,7 @@ export default {
     }
     const upstream = await fetch(UPSTREAM + pathname + url.search, init);
     const responseHeaders = new Headers(upstream.headers);
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) responseHeaders.set(k, v);
 
     if (cacheable && upstream.status === 200) {
       responseHeaders.set("Cache-Control", "public, max-age=300, s-maxage=300");
