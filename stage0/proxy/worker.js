@@ -92,11 +92,11 @@ footer{margin-top:20px;padding-top:10px;border-top:1px solid var(--line);color:v
 <div class="ep"><span class="v">POST</span><a href="${ORIGIN}/checks/mcp">/checks/mcp</a><span class="meta">mcp · auth=none</span><span class="sum">streamable http mcp (check_action, verify, bind)</span></div>
 <div class="ep"><span class="v">GET</span><a href="${ORIGIN}/checks/openapi.json">/checks/openapi.json</a><span class="meta">free</span><span class="sum">openapi 3.1 schema (<a href="${ORIGIN}/checks/bot.txt">bot.txt</a>)</span></div>
 <h2>USAGE</h2>
-<pre>curl -s ${ORIGIN}/                              <span class="dim"># json directory</span>
-curl -s -H 'Accept: text/plain' ${ORIGIN}/      <span class="dim"># cli help text</span>
-curl -s ${ORIGIN}/checks                        <span class="dim"># verifier offer &amp; examples</span>
-curl -s ${ORIGIN}/checks/bot.txt                <span class="dim"># agent instructions</span>
-curl -s ${ORIGIN}/checks/openapi.json           <span class="dim"># openapi 3.1 contract</span></pre>
+<pre>curl -s ${ORIGIN}/                          <span class="dim"># json directory</span>
+curl -s -H 'Accept: text/plain' ${ORIGIN}/  <span class="dim"># cli help text</span>
+curl -s ${ORIGIN}/checks                    <span class="dim"># verifier offer &amp; examples</span>
+curl -s ${ORIGIN}/checks/bot.txt            <span class="dim"># agent instructions</span>
+curl -s ${ORIGIN}/checks/openapi.json       <span class="dim"># openapi 3.1 contract</span></pre>
 <h2>DISCOVERY</h2>
 <div class="row"><a href="${ORIGIN}/llms.txt">/llms.txt</a><a href="${ORIGIN}/checks/bot.txt">/checks/bot.txt</a><a href="${ORIGIN}/checks/openapi.json">/checks/openapi.json</a><a href="${ORIGIN}/.well-known/x402">/.well-known/x402</a><a href="${ORIGIN}/.well-known/mcp.json">/.well-known/mcp.json</a><a href="${ORIGIN}/.well-known/agent-card.json">/.well-known/agent-card.json</a><a href="${ORIGIN}/sitemap.xml">/sitemap.xml</a><a href="${ORIGIN}/robots.txt">/robots.txt</a></div>
 <footer><span>wetware · sydney</span><span><a href="https://github.com/wetwareorg/verifier">wetwareorg/verifier</a> · <a href="https://x.com/wetwarehq">@wetwarehq</a></span></footer>
